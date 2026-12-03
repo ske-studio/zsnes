@@ -28,6 +28,10 @@
 #include "zmovie.h"
 #include "zstate.h"
 
+#if defined(__OS32__) && defined(OS32_PROBE)
+#include "../../os32/probe.h"
+#endif
+
 
 u1  SloMo;
 u1  curblank = 0x80;
@@ -303,6 +307,9 @@ throttleskip:
 		{
 			curblank = 0x40;
 			if (++fskipped <= maxskip) goto nofrskip;
+#if defined(__OS32__) && defined(OS32_PROBE)
+			os32_probe_dropped_ticks += t1cc;
+#endif
 			t1cc     = 0;
 			curblank = 0;
 		}
@@ -436,6 +443,9 @@ show_frameskip:
 		}
 		else
 		{
+#if defined(__OS32__) && defined(OS32_PROBE)
+			os32_probe_dropped_ticks += t1cc;
+#endif
 			t1cc = 0;
 			msg  = "AUTO FRAMERATE ENABLED";
 		}

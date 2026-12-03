@@ -88,6 +88,10 @@ static void reexecuteb2(void)
 	eop** edi = tableadc[xp];
 
 	splitflags(edx);
+#if defined(__OS32__) && defined(OS32_PROBE)
+	extern void os32_probe_start(void);
+	os32_probe_start();
+#endif
 	execute(&edx, &ebp, &esi, &edi);
 	edx = joinflags(edx);
 
