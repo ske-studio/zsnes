@@ -60,13 +60,13 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
 #ifdef __OS32__
 #include "state_io.h"
+#include "probe.h"
 #include "sound.h"
 #include "cpu/c_execute.h"
 extern uint32_t os32_state_rom_crc;
 extern uint32_t NoisePointer;
 extern uint8_t TurboSw, CHIPBATT;
 bool zst_load(FILE *, size_t);
-void StartSound(void);
 extern int os32_rename_state(const char *, const char *);
 static struct state_io *normal_io;
 static bool normal_frame_only;
@@ -960,7 +960,9 @@ static bool normal_state_io(char *name, bool save, bool frame_only)
   char path[PATH_SIZE], temp[sizeof(path)];
   if (!state_path(ZSStatePath, name, path, sizeof(path)))
     return false;
+  STATE_TIMER(open_start);
   FILE *fp = save ? state_temp(ZSStatePath, temp, sizeof(temp)) : fopen(path, "rb");
+  STATE_TIME(STATE_FILE_OPEN, open_start);
   if (!fp) return false;
   struct state_io io = { .file = fp };
   normal_io = &io;
@@ -973,9 +975,15 @@ static bool normal_state_io(char *name, bool save, bool frame_only)
     ok = zst_load(fp, 0);
   }
   normal_io = NULL;
+  STATE_TIMER(close_start);
   if (fclose(fp) && save) ok = false;
+  STATE_TIME(STATE_FILE_CLOSE, close_start);
   if (save) {
-    if (ok) ok = state_replace(temp, path, os32_rename_state);
+    if (ok) {
+      STATE_TIMER(rename_start);
+      ok = state_replace(temp, path, os32_rename_state);
+      STATE_TIME(STATE_RENAME, rename_start);
+    }
     if (!ok) remove(temp);
   }
   return ok;
@@ -985,6 +993,9 @@ static bool normal_state_io(char *name, bool save, bool frame_only)
 void statesaver(void)
 {
 #ifdef __OS32__
+#ifdef OS32_PROBE
+  os32_probe_state_begin(true);
+#endif
   DeallocPauseFrame();
   PauseFrameMode = 0;
   unsigned previous = current_zst;
@@ -992,19 +1003,23 @@ void statesaver(void)
     current_zst = (current_zst + AutoIncSaveSlot) % 100;
     zst_name();
   }
-  StopSound();
+  STATE_TIMER(stop_start);
+  // Stop DMA before the synchronous codec and filesystem calls.
+  os32_snd_abort();
+  STATE_TIME(STATE_SOUND_STOP, stop_start);
   bool ok = normal_state_io(ZStateName, true, false);
   if (!ok && !isextension(ZStateName, "zss")) {
     current_zst = previous;
     zst_name();
   }
   set_state_message("STATE ", ok ? " SAVED." : " SAVE FAILED.");
+  STATE_TIMER(sound_open_start);
+  StartSound();
+  STATE_TIME(STATE_SOUND_OPEN, sound_open_start);
+  init60hz();
 #ifdef OS32_PROBE
-  extern void os32_probe_state_result(bool, bool);
   os32_probe_state_result(true, ok);
 #endif
-  StartSound();
-  init60hz();
 #else
   if (MovieProcessing == MOVIE_RECORD)
   {
@@ -1204,8 +1219,10 @@ bool zst_load(FILE *fp, size_t Compressed)
 
   repackfunct();
 #ifdef __OS32__
-  /* Normal states include the mixer's full pitch and frequency words. */
-  if (!normal_io)
+  /* The cached pitch is portable; the phase increment uses the live rate. */
+  if (normal_io) {
+    if (spcon) os32_sound_restore_pitch();
+  } else
 #endif
     initpitch();
   ResetOffset();
@@ -1304,11 +1321,20 @@ void stateloader(char *statename, bool keycheck, bool xfercheck)
   }
 
 #ifdef __OS32__
+#ifdef OS32_PROBE
+  os32_probe_state_begin(false);
+#endif
   if (!isextension(statename, "zss")) zst_name();
   os32_state_resume = false;
   DeallocPauseFrame();
   PauseFrameMode = 0;
+  STATE_TIMER(stop_start);
   os32_snd_abort();
+  STATE_TIME(STATE_SOUND_STOP, stop_start);
+  // Select the live DSP rate before applying the saved pitches and phases.
+  STATE_TIMER(sound_open_start);
+  StartSound();
+  STATE_TIME(STATE_SOUND_OPEN, sound_open_start);
   bool ok = normal_state_io(statename, false, keycheck);
   set_state_message("STATE ", ok ? " LOADED." : " LOAD FAILED.");
   if (ok) {
@@ -1317,12 +1343,10 @@ void stateloader(char *statename, bool keycheck, bool xfercheck)
     if (ramsize && ((SFXEnable || SA1Enable || SETAEnable) ? CHIPBATT : SRAMState))
       sramb4save = 5 * 60;
   }
+  init60hz();
 #ifdef OS32_PROBE
-  extern void os32_probe_state_result(bool, bool);
   os32_probe_state_result(false, ok);
 #endif
-  StartSound();
-  init60hz();
 #else
   if (MZTForceRTR == RTR_REPLAY_TO_RECORD && (MovieProcessing == MOVIE_PLAYBACK))
   {
