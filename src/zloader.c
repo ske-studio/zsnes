@@ -1021,6 +1021,12 @@ int main(int const argc, char** const argv)
 		handle_params(argc, argv);
 
 		atexit(ZCleanup);
+#ifdef __OS32__
+		if (!ZCartName || !ZCartName[0]) {
+			fputs("Usage: zsnes [options] ROM\n", stderr);
+			return EXIT_FAILURE;
+		}
+#endif
 		srand(time(0));
 
 #ifdef QT_DEBUGGER

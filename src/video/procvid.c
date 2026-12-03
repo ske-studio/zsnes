@@ -1505,6 +1505,10 @@ static void vidpaste(void)
 
 void copyvid(void)
 {
+#if defined(__OS32__) && defined(OS32_PROBE)
+	extern void os32_probe_pixels(const u1 *buffer, unsigned lines);
+	if (!curblank) os32_probe_pixels(vidbuffer, resolutn);
+#endif
 #ifdef __MSDOS__
 	// Test if add table needs updating
 	static u1 prevengval = 10;

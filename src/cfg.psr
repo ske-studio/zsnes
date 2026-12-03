@@ -218,7 +218,7 @@ PrevWinMode db 2
 PrevFSMode db 3
 
 %elifdef __OS32__
-@ OS32 video mode
+@ OS32 mode 0: 256-color indexed SNES image, centered at native size
 cvidmode db 0
 %elifdef __MSDOS__
 @ Video Mode [0..18]
