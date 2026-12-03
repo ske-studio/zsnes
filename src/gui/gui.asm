@@ -201,7 +201,9 @@ GUIt1ccSwap db 0
 GUIskipnextkey42 db 0
 
 SECTION .text
-%ifdef __MSDOS__
+%ifdef __OS32__
+; OS32 owns the timer and keyboard interrupt handlers.
+%elifdef __MSDOS__
 NEWSYM GUIhandler8h
   cli
   push ds

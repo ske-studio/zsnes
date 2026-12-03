@@ -40,6 +40,9 @@ EXTSYM newengine16b
 EXTSYM makewindow
 
 %ifdef __MSDOS__
+%ifdef __OS32__
+EXTSYM makewindowsp,procbackgrnd,bg1objptr,bg1ptr,bg1scrolx,bg1scroly
+%endif
 EXTSYM newengine8b,drawmode7,drawmode7extbg,drawmode7extbg2
 
 %include "video/vidmacro.mac"
@@ -965,7 +968,7 @@ SECTION .text
 NEWSYM drawline
 %ifdef __MSDOS__
     cmp byte[cbitmode],1
-    je near .16b
+    je near nodrawline.16b
     mov al,[vidbright]
     cmp al,[maxbr]
     jbe .nochange

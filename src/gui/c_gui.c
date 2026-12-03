@@ -395,6 +395,7 @@ u1 SnowVelDist[] =
 };
 
 
+#ifndef __OS32__
 void GUIinit18_2hz(void)
 {
 	outb(0x43, 0x36);
@@ -409,6 +410,7 @@ void GUIinit36_4hz(void)
 	outb(0x40, 0x00);
 	outb(0x40, 0x80);
 }
+#endif
 
 
 void GUI36hzcall(void)
@@ -1163,17 +1165,27 @@ static void GUIconvpal(void)
 }
 
 
+#ifdef __OS32__
+#define GUIRGB os32_palette_rgb
+#define GUISelectPal os32_palette_select
+#else
+static inline void GUISelectPal(u1 idx)
+{
+	outb(0x03C8, idx);
+}
+
 static void GUIRGB(u1 const r, u1 const g, u1 const b)
 {
 	outb(0x03C9, r);
 	outb(0x03C9, g);
 	outb(0x03C9, b);
 }
+#endif
 
 
 static void GUIPal(u1 const idx, u1 const r, u1 const g, u1 const b)
 {
-	outb(0x03C8, idx);
+	GUISelectPal(idx);
 	GUIRGB(r, g, b);
 }
 #endif
@@ -1188,13 +1200,13 @@ void GUISetPal(void)
 		{ // Fixed Color Scale = 0 .. 31
 			GUIPal(0, 0, 0, 0);
 
-			outb(0x03C8, 1);
+			GUISelectPal(1);
 			u4 i = 0;
 			do GUIRGB(i + GUIRAdd, i + GUIGAdd, i + GUIBAdd); while (++i != 32);
 		}
 
 		{ // gray scale = 32 .. 63
-			outb(0x03C8, 32);
+			GUISelectPal(32);
 			u4 i = 32;
 			// XXX values too large: 64..126
 			do GUIRGB(2 * i, 2 * i, 2 * i); while (++i != 64);
@@ -1202,7 +1214,7 @@ void GUISetPal(void)
 
 		{ // shadow = 96 .. 127
 			u4 i = 0;
-			outb(0x03C8, 96);
+			GUISelectPal(96);
 			do
 			{
 				u1 const r = (i + GUIRAdd) * 3 / 4;
@@ -1259,7 +1271,7 @@ void GUISetPal(void)
 		GUIPal(89, 17,  0, 10);
 
 		{ // Orange Scale
-			outb(0x03C8, 128);
+			GUISelectPal(128);
 			u4 i = 0;
 			do { ++i; GUIRGB(63, i * 2, i); } while (i != 20);
 		}
@@ -1393,7 +1405,7 @@ void GUISetPal(void)
 		GUIPal(187,  0,  0, 0);
 
 		{ // gray scale2 = 189 .. 220
-			outb(0x03C8, 189);
+			GUISelectPal(189);
 			u4 i = 0;
 			do GUIRGB(i * 3 / 2, i * 3 / 2, i / 2); while (++i != 64); // XXX comment says till 220, but loop goes to 252
 		}

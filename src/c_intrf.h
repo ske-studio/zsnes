@@ -2,6 +2,9 @@
 #define C_INTRF_H
 
 #include "types.h"
+#ifdef __OS32__
+#include "video/copyvid.h"
+#endif
 
 void StartUp(void);
 

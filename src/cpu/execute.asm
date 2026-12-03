@@ -217,7 +217,9 @@ SECTION .text
 ; Int 08h vector
 ;*******************************************************
 
-%ifdef __MSDOS__
+%ifdef __OS32__
+; OS32 delivers timer events through the SDK.
+%elifdef __MSDOS__
 NEWSYM handler8h
     cli
     push ds
@@ -251,7 +253,9 @@ SECTION .text
 ; Int 09h vector
 ;*******************************************************
 
-%ifdef __MSDOS__
+%ifdef __OS32__
+; OS32 delivers keyboard events through the SDK.
+%elifdef __MSDOS__
 SECTION .bss
 NEWSYM skipnextkey42, resb 1
 SECTION .text
@@ -348,7 +352,10 @@ NEWSYM exitloop
 ALIGN16
 
 %macro FlipCheck 0
-%ifdef __MSDOS__
+%ifdef __OS32__
+   EXTSYM os32_flip_check
+   ccallv os32_flip_check
+%elifdef __MSDOS__
    cmp byte[FlipWait],0
    je %%noflip
    push edx

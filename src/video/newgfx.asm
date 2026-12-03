@@ -890,6 +890,10 @@ NEWSYM BuildWindow
     ret
 
 SECTION .bss
+%ifdef __OS32__
+NEWSYM cbgval, resd 1
+NEWSYM ignor512, resd 1
+%endif
 NEWSYM bgcmsung, resd 1
 NEWSYM modeused, resd 2
 NEWSYM reslbyl,  resd 1

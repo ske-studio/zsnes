@@ -277,7 +277,14 @@ void deinit_paths()
 }
 
 #define INIT_PATH_HELPER(x) if ((x##Path = malloc(PATH_SIZE))) { x##Alloc = true; } else { return(false); }
-#define INIT_NAME_HELPER(x) if ((x##Name = malloc(NAME_SIZE))) { x##Alloc = true; *x##Name = 0; } else { return(false); }
+#define INIT_NAME_HELPER(x, size) if ((x##Name = malloc(size))) { x##Alloc = true; *x##Name = 0; } else { return(false); }
+
+#ifdef __OS32__
+/* Save names can acquire an extension when the cartridge name has none. */
+#define SAVE_NAME_SIZE (NAME_SIZE + sizeof(".zst") - 1)
+#else
+#define SAVE_NAME_SIZE NAME_SIZE
+#endif
 
 bool init_paths(char *launch_command)
 {
@@ -285,10 +292,10 @@ bool init_paths(char *launch_command)
 
   INIT_PATH_HELPER(ZStart);
   INIT_PATH_HELPER(ZRom);
-  INIT_NAME_HELPER(ZCart);
-  INIT_NAME_HELPER(ZSave);
-  INIT_NAME_HELPER(ZState);
-  INIT_NAME_HELPER(ZSaveST2);
+  INIT_NAME_HELPER(ZCart, NAME_SIZE);
+  INIT_NAME_HELPER(ZSave, SAVE_NAME_SIZE);
+  INIT_NAME_HELPER(ZState, SAVE_NAME_SIZE);
+  INIT_NAME_HELPER(ZSaveST2, SAVE_NAME_SIZE);
 
   if (getcwd(ZStartPath, PATH_SIZE))
   {
@@ -598,6 +605,13 @@ void natify_slashes(char *str)
 
 char *strcutslash(char *str)
 {
+#ifdef __OS32__
+  if (strlen(str) <= ROOT_LEN)
+  {
+    natify_slashes(str);
+    return(str);
+  }
+#endif
   char *last_char = str+(strlen(str)-1);
 
   natify_slashes(str);
@@ -610,6 +624,9 @@ char *strcutslash(char *str)
 
 char *strcatslash(char *str)
 {
+#ifdef __OS32__
+  if (!*str) return(str);
+#endif
   natify_slashes(str);
   if (str[strlen(str)-1] != DIR_SLASH_C)
   {
@@ -694,7 +711,9 @@ static bool mkpath_help(char *path, char *element, mode_t mmode)
 
       //Current path fragment created or already exists as a drive or directory already
       if ((created = !mkdir_p(path)) ||
+#ifndef __OS32__
           (isalpha(*path) && !strcmp(path+1, ":") && ((errno == EACCES) || (errno == EEXIST))) ||
+#endif
           (!stat(path, &stat_buffer) && S_ISDIR(stat_buffer.st_mode)))
       {
         if (p)

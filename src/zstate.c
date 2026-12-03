@@ -62,7 +62,7 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #define NUMCONV_FW3
 #include "numconv.h"
 
-#ifdef __MSDOS__
+#if defined(__MSDOS__) && !defined(__OS32__)
 #define clim() __asm__ __volatile__ ("cli");
 #define stim() __asm__ __volatile__ ("sti");
 #else

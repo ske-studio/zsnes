@@ -51,7 +51,11 @@
 #include "guimouse.h"
 #include "guiwindp.h"
 
-#ifndef __MSDOS__
+#ifdef __OS32__
+#include "../dos/initvid.h"
+extern u1 ExitFromGUI; /* dos/vesa2.asm */
+#endif
+#if !defined(__MSDOS__) || defined(__OS32__)
 #include "../video/ntsc.h"
 #include "../video/procvidc.h"
 #endif
@@ -289,7 +293,7 @@ static void GUIClickCButtonID(s4 const eax, s4 const edx, s4 const p1, s4 const 
 {
 	if (GUIClickArea(eax, edx, p1 + 1, p2 + 3, p1 + 6, p2 + 8))
 	{
-		*p3 ^= 1
+		*p3 ^= 1;
 		SetDevice();
 	}
 }
@@ -996,9 +1000,9 @@ static void DisplayGUIInputClick_skipscrol(s4 const eax, s4 const edx)
 	{
 		case 0: GUIClickCButtonID(eax, edx, 5, 190, &pl1p209); break;
 		case 1: GUIClickCButtonID(eax, edx, 5, 190, &pl2p209); break;
-		case 1: GUIClickCButtonID(eax, edx, 5, 190, &pl3p209); break;
-		case 1: GUIClickCButtonID(eax, edx, 5, 190, &pl4p209); break;
-		case 1: GUIClickCButtonID(eax, edx, 5, 190, &pl5p209); break;
+		case 2: GUIClickCButtonID(eax, edx, 5, 190, &pl3p209); break;
+		case 3: GUIClickCButtonID(eax, edx, 5, 190, &pl4p209); break;
+		case 4: GUIClickCButtonID(eax, edx, 5, 190, &pl5p209); break;
 	}
 	GUIClickCButton(eax, edx, 105, 160, &SidewinderFix);
 #endif
@@ -1227,8 +1231,10 @@ radiobuttonhq2x:
 			if (GUIBIFIL[cvidmode] != 0) GUIClickCButtonI(eax, edx, 18, 145, &vsyncon);
 #endif
 
+			#ifndef __OS32__
 			// Keep 4:3 Ratio
 			if (GUIKEEP43[cvidmode] != 0) GUIClickCButtonK(eax, edx, 18, 175, &Keep4_3Ratio, initwinvideo);
+#endif
 
 #ifndef __MSDOS__
 			// GL Scanlines

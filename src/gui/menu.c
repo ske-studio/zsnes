@@ -327,10 +327,15 @@ static void breakatsignb(void)
 #ifdef __MSDOS__
 static inline void SetPal(u1 const i, u1 const r, u1 const g, u1 const b)
 {
+#ifdef __OS32__
+	os32_palette_select(i);
+	os32_palette_rgb(r, g, b);
+#else
 	outb(0x03C8, i);
 	outb(0x03C9, r);
 	outb(0x03C9, g);
 	outb(0x03C9, b);
+#endif
 }
 #endif
 
@@ -343,10 +348,14 @@ void showmenu(void)
 		if (cbitmode != 1)
 		{
 			u1* buf = vidbuffer + 100000;
-			outb(0x03C7, 0);
 			*buf++ = 12;
+#ifdef __OS32__
+			os32_palette_save(buf);
+#else
+			outb(0x03C7, 0);
 			u4 n = 768;
 			do *buf++ = inb(0x03C9) << 2; while (--n != 0);
+#endif
 
 			// set palette of colors 128,144, and 160 to white, blue, and red
 			SetPal(128, 63, 63, 63);
@@ -552,9 +561,13 @@ exitloop:
 				if (cbitmode != 1)
 				{
 					u1 const* buf = vidbuffer + 100000 + 1;
+#ifdef __OS32__
+					os32_palette_restore(buf);
+#else
 					outb(0x03C8, 0);
 					u4 n = 768;
 					do outb(0x03C9, *buf++ >> 2); while (--n != 0);
+#endif
 				}
 #endif
 			}

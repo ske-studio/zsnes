@@ -241,9 +241,9 @@ void processmouse2(void)
 		}
 	}
 
-#ifndef __MSDOS__
 	s2 dx;
 	s2 dy;
+#ifndef __MSDOS__
 	if (MouseCount > 1)
 	{
 		dx = MouseMoveX[1];
@@ -1170,10 +1170,15 @@ void dovegrest(void)
 #ifdef __MSDOS__
 static inline void SetPal(u1 const i, u1 const r, u1 const g, u1 const b)
 {
+#ifdef __OS32__
+	os32_palette_select(i);
+	os32_palette_rgb(r, g, b);
+#else
 	outb(0x03C8, i);
 	outb(0x03C9, r);
 	outb(0x03C9, g);
 	outb(0x03C9, b);
+#endif
 }
 
 
@@ -1391,7 +1396,9 @@ static void ClockOutput(void)
 }
 
 
-#ifdef __MSDOS__
+#ifdef __OS32__
+#define waitvsync os32_wait_vsync
+#elif defined(__MSDOS__)
 static void waitvsync(void)
 {
 	u2 const port = 0x03DA; // VGA status port

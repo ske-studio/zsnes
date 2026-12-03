@@ -274,6 +274,7 @@ void GUIDoReset(void)
 }
 
 
+#ifndef __OS32__
 void GetCoords(u2 const port)
 {
 	JoyX = 0;
@@ -331,3 +332,4 @@ void GetCoords3(u2 const port)
 	}
   sti();
 }
+#endif

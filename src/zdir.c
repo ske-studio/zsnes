@@ -28,7 +28,7 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #include "zpath.h"
 #include "zdir.h"
 
-#ifndef __UNIXSDL__
+#if !defined(__OS32__) && !defined(__UNIXSDL__)
 
 #ifdef __MSDOS__
 #include <dos.h>
@@ -157,7 +157,7 @@ struct dirent_info *readdir_info(z_DIR *dir)
   return(infop);
 }
 
-#else
+#elif defined(__UNIXSDL__)
 #include <unistd.h>
 
 #include "linux/lib.h"

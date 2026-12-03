@@ -21,12 +21,18 @@ void clearwin(void);
 void drawscreenwin(void);
 void initwinvideo(void);
 
+#endif
+
+#if !defined(__MSDOS__) || defined(__OS32__)
+extern u4 pitch;
 extern s4 SurfaceX;
 extern s4 SurfaceY;
+#endif
+
+#ifndef __MSDOS__
 extern u1 MouseButton;
 extern u1 T36HZEnabled;
 extern u1 changeRes;
-extern u4 pitch;
 extern u8 copymagic;
 extern u8 copymaskG;
 extern u8 copymaskRB;

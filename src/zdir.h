@@ -35,7 +35,10 @@ struct dirent_info
 
 #ifndef __UNIXSDL__
 #include <stdint.h>
-#ifdef __MSDOS__
+#ifdef __OS32__
+#include <os32/os32_ls.h>
+typedef struct z_DIR z_DIR;
+#elif defined(__MSDOS__)
 #include <dir.h>
 #define _finddata_t ffblk
 #else
@@ -47,15 +50,21 @@ struct dirent_info
 
 struct z_dirent
 {
+#ifdef __OS32__
+  char d_name[OS32_LS_NAME_SIZE];
+#else
   char d_name[256];
+#endif
 };
 
+#ifndef __OS32__
 typedef struct
 {
   intptr_t find_first_handle;
   struct _finddata_t fileinfo;
   struct z_dirent entry;
 } z_DIR;
+#endif
 
 z_DIR *z_opendir(const char *path);
 struct z_dirent *z_readdir(z_DIR *dir);

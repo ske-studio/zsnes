@@ -264,7 +264,7 @@ void endprog(void)
 
 void interror(void)
 {
-#ifdef __MSDOS__
+#if defined(__MSDOS__) && !defined(__OS32__)
 	sti();
 #endif
 	deinitvideo();
@@ -273,6 +273,7 @@ void interror(void)
 }
 
 
+#ifndef __OS32__
 static void set_timer_interval(u4 const ticks)
 {
 	timercount = ticks;
@@ -294,6 +295,7 @@ void init18_2hz(void)
 {
 	set_timer_interval(65536);
 }
+#endif
 
 
 void Donextlinecache(void)

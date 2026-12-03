@@ -53,8 +53,8 @@
 #	include "guimisc.h"
 #else
 #	include "../video/ntsc.h"
-#	include "guifuncs.h"
 #endif
+#include "guifuncs.h"
 
 #ifdef __UNIXSDL__
 #	include "../linux/sdllink.h"
