@@ -15,6 +15,10 @@
 #include "regs.h"
 #include "spc700.h"
 
+#ifdef __OS32__
+#	include "sound.h"
+#endif
+
 #ifdef __MSDOS__
 #	include "../dos/c_sound.h"
 #endif
@@ -417,6 +421,9 @@ void AdjustFrequency(void)
 	}
 	DSPInterpolate = interpolate;
 
+#ifdef __OS32__
+	u4 const eax = os32_sound_rate;
+#else
 #ifdef __MSDOS__
 	SB_quality_limiter();
 #endif
@@ -433,6 +440,7 @@ void AdjustFrequency(void)
 		vibracard == 1 || SBHDMA != 0 ? SBToSPCSpeeds2[SoundQuality] : // Vibra card or 16 bit
 #endif
 		SBToSPCSpeeds[SoundQuality];
+#endif
 	SBToSPC = eax;
 	dspPAdj = ((u8)32000 << 20) / eax;
 

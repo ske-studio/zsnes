@@ -453,6 +453,7 @@ NEWSYM NoHDMALine, db 0
 SECTION .text
 
 %ifdef __OS32__
+EXTSYM os32_sound_frame
 EXTSYM os32_poll_timer
 %ifdef OS32_PROBE
 EXTSYM os32_probe_frame
@@ -1104,6 +1105,7 @@ NEWSYM cpuover
 
 .overy
 %ifdef __OS32__
+    ccallv os32_sound_frame
     ccallv os32_poll_timer
 %ifdef OS32_PROBE
     ccallv os32_probe_frame, [wramdata]
