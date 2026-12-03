@@ -35,4 +35,9 @@ void UpdateCLSR(void);
 
 void StartSFX(void);
 
+#ifdef __OS32__
+#include <stdbool.h>
+extern bool os32_state_resume;
+#endif
+
 #endif

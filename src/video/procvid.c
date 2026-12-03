@@ -27,6 +27,9 @@
 #include "../c_intrf.h"
 #include "../c_vcache.h"
 #include "../cfg.h"
+#ifdef __OS32__
+#include "../cpu/c_execute.h"
+#endif
 #include "../cpu/execute.h"
 #include "../cpu/regs.h"
 #include "../endmem.h"
@@ -711,6 +714,11 @@ static void drawbox16b(u1 const x, u2 const colour)
 
 static u4 testpressed(u4* ebx)
 {
+#ifdef __OS32__
+	extern void os32_yield(void);
+	os32_yield();
+	JoyRead();
+#endif
 	u4 eax = current_zst;
 	u4 ten = eax / 10 * 10;
 	u4 one = eax % 10;
@@ -961,6 +969,9 @@ esc:;
 		t1cc          = 0;
 		csounddisable = 0;
 		StartSound();
+#ifdef __OS32__
+		init60hz();
+#endif
 
 		dosmakepal();
 		f3menuen       = 0;

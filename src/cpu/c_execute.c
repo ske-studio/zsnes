@@ -59,6 +59,62 @@ static void UpdateSFX(void)
 }
 
 
+#ifdef __OS32__
+bool os32_state_resume;
+extern void os32_resume_frame(void);
+
+static u1* state_pc_base(u4 pc, u4 pb)
+{
+	return pc & 0x8000                                      ? snesmmap[pb] :
+	       pc < 0x4300 || memtabler8[pb] != regaccessbankr8 ? snesmap2[pb] :
+	       (u1*)dmadata - 0x4300;
+}
+
+/* Stack layout passed by execute.asm at the start of a frame. */
+struct frame_registers
+{
+	u4 edx;
+	u1 *ebp, *esi;
+	eop **edi;
+};
+
+void os32_frame_state(struct frame_registers *regs)
+{
+	bool save = pressed[KeySaveState] & 1;
+	if (!save && !(pressed[KeyLoadState] & 1)) return;
+
+	u4 flags = joinflags(regs->edx);
+	xp = flags;
+	curcyc = flags >> 8;
+	xpc = regs->esi - initaddrl;
+	spcPCRam = regs->ebp;
+	Curtableaddr = regs->edi;
+
+	if (save)
+	{
+		pressed[KeySaveState] = 2;
+		statesaver();
+	}
+	else
+	{
+		loadstate();
+		if (os32_state_resume)
+		{
+			os32_state_resume = false;
+			flags = curcyc << 8 | xp;
+			initaddrl = state_pc_base(xpc, xpb);
+			regs->edx = flags;
+			regs->esi = initaddrl + xpc;
+			regs->ebp = spcPCRam;
+			regs->edi = Curtableaddr;
+			UpdateDPage();
+			if (SFXEnable) UpdateSFX();
+		}
+	}
+	splitflags(flags);
+}
+#endif
+
 static void reexecuteb2(void)
 {
 	if (NoSoundReinit != 1) SetupPreGame();
@@ -75,10 +131,14 @@ static void reexecuteb2(void)
 
 	u4  const pc   = xpc;
 	u4  const pb   = xpb;
+#ifdef __OS32__
+	u1* const addr = state_pc_base(pc, pb);
+#else
 	u1* const addr =
 		pc & 0x8000                                      ? snesmmap[pb] :
 		pc < 0x4300 || memtabler8[pb] != regaccessbankr8 ? snesmap2[pb] :
 		(u1*)dmadata - 0x4300; // XXX ugly cast
+#endif
 	initaddrl = addr;
 
 	// initialize variables (Copy from variables)
@@ -106,11 +166,13 @@ static void reexecuteb2(void)
 	asm_call(ResetTripleBuf);
 #endif
 
+#ifndef __OS32__
 	if (pressed[KeySaveState] & 1 || pressed[KeyLoadState] & 1)
 	{
 		NoSoundReinit = 1;
 		csounddisable = 1;
 	}
+#endif
 
 	if (NoSoundReinit != 1) DeInitPostGame();
 
@@ -133,6 +195,7 @@ static void reexecuteb2(void)
 	{
 		goto activatereset;
 	}
+#ifndef __OS32__
 	else if (pressed[KeySaveState] & 1)
 	{
 		pressed[1]            = 0;
@@ -145,6 +208,7 @@ static void reexecuteb2(void)
 		loadstate();
 		reexecuteb();
 	}
+#endif
 	else if (pressed[KeyInsrtChap] & 1)
 	{
 		pressed[KeyInsrtChap] = 0;
@@ -335,6 +399,17 @@ void execute(u4* const pedx, u1** const pebp, u1** const pesi, eop*** const pedi
 	u1*   esi = *pesi;
 	eop** edi = *pedi;
 
+#ifdef __OS32__
+	if (os32_state_resume)
+	{
+		os32_state_resume = false;
+		u4 ecx = 0;
+		u4 ebx = 0;
+		asm volatile("push %%ebp;  mov %0, %%ebp;  call %P6;  mov %%ebp, %0;  pop %%ebp" : "+a" (ebp), "+c" (ecx), "+d" (edx), "+b" (ebx), "+S" (esi), "+D" (edi) : "X" (os32_resume_frame) : "cc", "memory");
+		goto done;
+	}
+#endif
+
 	u1 p = edx;
 	if (!(curexecstate & 0x02))
 	{
@@ -385,6 +460,9 @@ cpuover:
 		asm volatile("push %%ebp;  mov %0, %%ebp;  call %P6;  mov %%ebp, %0;  pop %%ebp" : "+a" (ebp), "+c" (ecx), "+d" (edx), "+b" (ebx), "+S" (esi), "+D" (edi) : "X" (cpuover) : "cc", "memory");
 	}
 
+#ifdef __OS32__
+done:
+#endif
 	*pedx = edx;
 	*pebp = ebp;
 	*pesi = esi;

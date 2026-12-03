@@ -455,8 +455,11 @@ SECTION .text
 %ifdef __OS32__
 EXTSYM os32_sound_frame
 EXTSYM os32_poll_timer
+EXTSYM os32_frame_state
+NEWSYM os32_resume_frame
+    jmp cpuover.frame_start
 %ifdef OS32_PROBE
-EXTSYM os32_probe_frame
+EXTSYM os32_probe_frame, os32_probe_state_keys
 %endif
 %endif
 
@@ -881,12 +884,14 @@ NEWSYM cpuover
     dec byte[nextmenupopup]
     dec byte[nextmenupopup]
 .skipmenupop
+%ifndef __OS32__
     mov eax,[KeySaveState]
     test byte[pressed+eax],01h
     jnz near exitloop
     mov eax,[KeyLoadState]
     test byte[pressed+eax],01h
     jnz near exitloop
+%endif
     mov eax,[KeyInsrtChap]
     test byte[pressed+eax],01h
     jnz near exitloop
@@ -948,6 +953,15 @@ NEWSYM cpuover
     jmp .noprocmovie
 .nopauseframemode2
 
+%ifdef __OS32__
+    ; A state key during pause advances to the next frame boundary.
+    mov eax,[KeySaveState]
+    test byte[pressed+eax],1
+    jnz .noemupause
+    mov eax,[KeyLoadState]
+    test byte[pressed+eax],1
+    jnz .noemupause
+%endif
     cmp byte[INCRFrame],1
     jne .noframeincr
     xor byte[INCRFrame],1
@@ -1164,6 +1178,25 @@ NEWSYM cpuover
     mov dword[spc700read],0
 .novblch
     mov byte[NMIEnab],01h
+%ifdef __OS32__
+%ifdef OS32_PROBE
+    ccallv os32_probe_state_keys
+%endif
+    ; Stack layout of frame_registers in c_execute.c.
+    push eax
+    push edi
+    push esi
+    push ebp
+    push edx
+    mov eax,esp
+    ccallv os32_frame_state, eax
+    pop edx
+    pop ebp
+    pop esi
+    pop edi
+    pop eax
+.frame_start
+%endif
     ccallv starthdma
     ; check for VIRQ/HIRQ/NMI
     ProcessIRQStuff

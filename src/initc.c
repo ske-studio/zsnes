@@ -141,6 +141,15 @@ uint32_t ramsize;
 uint32_t ramsizeand;
 
 bool SplittedROM;
+#ifdef __OS32__
+uint32_t os32_state_rom_crc;
+
+static uint32_t state_rom_part(uint32_t crc, uint32_t size)
+{
+  crc = crc32(crc, (const uint8_t *)&size, sizeof(size));
+  return crc32(crc, romdata, size);
+}
+#endif
 uint32_t addOnStart;
 uint32_t addOnSize;
 
@@ -1084,11 +1093,16 @@ void SplitSetup(char *basepath, char *basefile, uint32_t MirrorSystem)
 {
 #ifdef __OS32__
   os32_expand_rom();
+  uint32_t loaded = curromspace;
 #endif
   uint8_t *ROM = romdata;
 
   curromspace = 0;
   if (maxromspace < addOnStart+addOnSize) { return; }
+#ifdef __OS32__
+  if (MirrorSystem == 1 && loaded < addOnSize)
+    memset(ROM+loaded, 0xFF, addOnSize-loaded);
+#endif
   memmove(ROM+addOnStart, ROM, addOnSize);
 
   if (!*basepath)
@@ -1102,6 +1116,11 @@ void SplitSetup(char *basepath, char *basefile, uint32_t MirrorSystem)
 
   if (!curromspace) { return; }
 
+#ifdef __OS32__
+  os32_state_rom_crc = state_rom_part(os32_state_rom_crc, curromspace);
+  if (curromspace < addOnStart)
+    memset(ROM+curromspace, 0xFF, addOnStart-curromspace);
+#endif
   switch (MirrorSystem)
   {
     case 1:
@@ -1135,6 +1154,9 @@ void SplitSupport()
   {
     addOnStart = 0x200000;
     addOnSize = 0x80000;
+#ifdef __OS32__
+    os32_state_rom_crc = state_rom_part(0, curromspace);
+#endif
     SplitSetup(SGPath, "SAMEGAME.ZIP", 1);
 #ifdef __OS32__
     ROM = (char *)romdata;
@@ -1147,6 +1169,9 @@ void SplitSupport()
   {
     addOnStart = 0x400000;
     addOnSize = 0x80000;
+#ifdef __OS32__
+    os32_state_rom_crc = state_rom_part(0, curromspace);
+#endif
     SplitSetup(GNextPath, "G-NEXT.ZIP", 2);
 #ifdef __OS32__
     ROM = (char *)romdata;
@@ -1158,6 +1183,7 @@ void SplitSupport()
   if (!strncmp(ROM, "BANDAI SFC-ADX", 14))
   {
 #ifdef __OS32__
+    os32_state_rom_crc = state_rom_part(0, curromspace);
     os32_expand_rom();
     ROM = (char *)romdata;
 #endif
@@ -1173,6 +1199,9 @@ void SplitSupport()
       memcpy(ROM+curromspace*3, ROM, curromspace);
       curromspace = 0;
       load_file_fs(STCart2);
+#ifdef __OS32__
+      os32_state_rom_crc = state_rom_part(os32_state_rom_crc, curromspace);
+#endif
       memcpy(ROM+curromspace, ROM, curromspace);
       SwapData((uint32_t *)romdata, ((uint32_t *)romdata+(curromspace>>1)), curromspace>>1);
       addOnSize = curromspace<<2;
@@ -1218,6 +1247,9 @@ void loadROM()
 
   EMUPause = false;
   curromspace = 0;
+#ifdef __OS32__
+  os32_state_rom_crc = 0;
+#endif
 
   if (isextension(ZCartName, "jma"))
   {
@@ -1442,6 +1474,10 @@ void loadROM()
     NumofBytes = curromspace;
     NumofBanks = curromspace >> 15;
     BankCheck();
+#ifdef __OS32__
+    /* Include the patched image and, for split ROMs, every source part. */
+    os32_state_rom_crc = crc32(SplittedROM ? os32_state_rom_crc : 0, ROM, curromspace);
+#endif
     curromsize = ROM[infoloc+ROMSizeOffset];
     chip_detect();
 #ifdef __OS32__

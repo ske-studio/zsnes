@@ -395,6 +395,9 @@ void init_save_paths(void)
 
   set_save_path(&ZSStatePath, SStatePath, ZSramPath);
   set_save_path(&ZMoviePath, MoviePath, ZSStatePath);
+#ifdef __OS32__
+  ZSramPath = ZSStatePath = ZStartPath;
+#endif
 
 }
 

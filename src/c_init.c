@@ -51,7 +51,11 @@ u4 spc700idle;
 
 static u1        ComboProg[5];
 static u1        ComboPtr[5];
+#ifdef __OS32__
+u1 TurboSw;
+#else
 static u1        TurboSw;
+#endif
 static u1*       StartComb[5];
 static u4        CombDelay[5];
 static u4        CombDirSwap;
