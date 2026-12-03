@@ -996,7 +996,7 @@ static bool normal_state_io(char *name, bool save, bool frame_only)
 void statesaver(void)
 {
 #ifdef __OS32__
-#ifdef OS32_PROBE
+#if defined(OS32_PROBE) && defined(OS32_CAPTURE)
   os32_probe_state_begin(true);
 #endif
   DeallocPauseFrame();
@@ -1020,7 +1020,7 @@ void statesaver(void)
   StartSound();
   STATE_TIME(STATE_SOUND_OPEN, sound_open_start);
   init60hz();
-#ifdef OS32_PROBE
+#if defined(OS32_PROBE) && defined(OS32_CAPTURE)
   os32_probe_state_result(true, ok);
 #endif
 #else
@@ -1324,7 +1324,7 @@ void stateloader(char *statename, bool keycheck, bool xfercheck)
   }
 
 #ifdef __OS32__
-#ifdef OS32_PROBE
+#if defined(OS32_PROBE) && defined(OS32_CAPTURE)
   os32_probe_state_begin(false);
 #endif
   if (!isextension(statename, "zss")) zst_name();
@@ -1347,7 +1347,7 @@ void stateloader(char *statename, bool keycheck, bool xfercheck)
       sramb4save = 5 * 60;
   }
   init60hz();
-#ifdef OS32_PROBE
+#if defined(OS32_PROBE) && defined(OS32_CAPTURE)
   os32_probe_state_result(false, ok);
 #endif
 #else

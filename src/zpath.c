@@ -42,7 +42,7 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #endif
 #include <errno.h>
 
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
 #include "startup_probe.h"
 #endif
 #include "zpath.h"
@@ -313,11 +313,11 @@ bool init_paths(char *launch_command)
 
     cfgpath_ensure(launch_command);
 
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
     os32_probe_stamp(STARTUP_CONFIG_BEGIN);
 #endif
     GUIRestoreVars();
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
     os32_probe_stamp(STARTUP_CONFIG_END);
 #endif
 

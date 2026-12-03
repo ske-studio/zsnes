@@ -19,6 +19,10 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_PERF)
+#include "../../../os32/perf.h"
+#include "../../../os32/profile.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -1516,9 +1520,12 @@ static void vidpaste(void)
 
 void copyvid(void)
 {
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
 	extern void os32_probe_pixels(const u1 *buffer, unsigned lines);
 	if (!curblank) os32_probe_pixels(vidbuffer, resolutn);
+#elif defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_PERF)
+	if (!curblank) os32_perf_rendered();
+	PERF_BEGIN(PROFILE_PRESENT);
 #endif
 #ifdef __MSDOS__
 	// Test if add table needs updating
@@ -1594,4 +1601,7 @@ void copyvid(void)
 		}
 	}
 	vidpaste();
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_PERF)
+	PERF_END();
+#endif
 }

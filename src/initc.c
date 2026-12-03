@@ -50,7 +50,7 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #include "initc.h"
 #include "input.h"
 #include "macros.h"
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
 #include "startup_probe.h"
 #endif
 #include "ui.h"
@@ -2065,7 +2065,7 @@ void SetupROM(void)
   static bool CLforce = false;
   uint8_t *ROM = romdata;
 
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
   os32_probe_stamp(STARTUP_SETUP_ROM_BEGIN);
 #endif
   CheckROMType();
@@ -2113,7 +2113,7 @@ void SetupROM(void)
     totlines = 263;
     MsgCount = 120;
   }
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
   os32_probe_stamp(STARTUP_SETUP_ROM_END);
 #endif
 }
@@ -2527,11 +2527,11 @@ bool loadfileGUI(void)
   spcon = !SPCDisable;
   MessageOn = yesoutofmemory = IPSPatched = 0;
 
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
   os32_probe_stamp(STARTUP_ROM_BEGIN);
 #endif
   loadROM();
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
   os32_probe_stamp(STARTUP_ROM_END);
 #endif
 

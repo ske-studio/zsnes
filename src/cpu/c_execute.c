@@ -148,11 +148,18 @@ static void reexecuteb2(void)
 	eop** edi = tableadc[xp];
 
 	splitflags(edx);
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
 	extern void os32_probe_start(void);
 	os32_probe_start();
+#elif defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_PERF)
+	extern void os32_perf_start(void);
+	os32_perf_start();
 #endif
 	execute(&edx, &ebp, &esi, &edi);
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_PERF)
+	extern void os32_perf_core_end(void);
+	os32_perf_core_end();
+#endif
 	edx = joinflags(edx);
 
 	// de-init variables (copy to variables)

@@ -30,7 +30,7 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #include <time.h>
 #endif
 
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
 #include "startup_probe.h"
 #endif
 #include "cfg.h"
@@ -429,11 +429,11 @@ void zstart()
   setnoise();
   InitSPC();
 
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
   os32_probe_stamp(STARTUP_ALLOC_BEGIN);
 #endif
   allocmem();
-#if defined(__OS32__) && defined(OS32_PROBE)
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
   os32_probe_stamp(STARTUP_ALLOC_END);
 #endif
 

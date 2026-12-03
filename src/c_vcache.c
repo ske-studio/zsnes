@@ -30,6 +30,7 @@
 
 #if defined(__OS32__) && defined(OS32_PROBE)
 #include "../../os32/probe.h"
+#include "../../os32/profile.h"
 #endif
 
 
@@ -301,14 +302,20 @@ throttleskip:
 
 	if (frameskip == 0)
 	{
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_PERF)
+		PERF_BEGIN(PROFILE_INPUT_WAIT);
+#endif
 		while (t1cc < ax) Check60hz();
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_PERF)
+		PERF_END();
+#endif
 		t1cc -= ax;
 		if (t1cc >= ax)
 		{
 			curblank = 0x40;
 			if (++fskipped <= maxskip) goto nofrskip;
 #if defined(__OS32__) && defined(OS32_PROBE)
-			os32_probe_dropped_ticks += t1cc;
+			os32_drop_ticks(t1cc);
 #endif
 			t1cc     = 0;
 			curblank = 0;
@@ -444,7 +451,7 @@ show_frameskip:
 		else
 		{
 #if defined(__OS32__) && defined(OS32_PROBE)
-			os32_probe_dropped_ticks += t1cc;
+			os32_drop_ticks(t1cc);
 #endif
 			t1cc = 0;
 			msg  = "AUTO FRAMERATE ENABLED";
@@ -531,7 +538,13 @@ show_gamma:;
 	if (curblank == 0x00)
 	{
 		vidbuffer = vidbufferofsa;
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_PERF)
+		PERF_BEGIN(PROFILE_PPU);
+#endif
 		docache();
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_PERF)
+		PERF_END();
+#endif
 	}
 }
 

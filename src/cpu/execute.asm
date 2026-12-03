@@ -459,9 +459,55 @@ EXTSYM os32_frame_state
 NEWSYM os32_resume_frame
     jmp cpuover.frame_start
 %ifdef OS32_PROBE
+%ifdef OS32_CAPTURE
 EXTSYM os32_probe_frame, os32_probe_state_keys
 %endif
 %endif
+%endif
+
+%ifdef __OS32__
+%ifdef OS32_PROBE
+%ifdef OS32_PERF
+EXTSYM os32_profile_active, os32_profile_end
+EXTSYM os32_perf_frame, os32_perf_core_begin, os32_perf_core_end
+EXTSYM os32_perf_ppu_begin, os32_perf_input_begin
+%endif
+%endif
+%endif
+
+%macro profile_hook 1
+%ifdef __OS32__
+%ifdef OS32_PROBE
+%ifdef OS32_PERF
+    pushfd
+    cmp byte[os32_profile_active],0
+    je %%disabled
+    ccallv %1
+%%disabled:
+    popfd
+%endif
+%endif
+%endif
+%endmacro
+
+; drawline sets FLAGS at entry, and both callers overwrite FLAGS at return.
+; Keep the unprofiled scanline path to one conditional branch.
+%macro profile_drawline 1
+%ifdef __OS32__
+%ifdef OS32_PROBE
+%ifdef OS32_PERF
+    cmp byte[os32_profile_active],0
+    je %%plain
+    ccallv os32_perf_ppu_begin
+    call drawline
+    ccallv os32_profile_end
+    jmp %1
+%%plain:
+%endif
+%endif
+%endif
+    call drawline
+%endmacro
 
 NEWSYM cpuover
     cmp word[curypos],0
@@ -778,7 +824,7 @@ NEWSYM cpuover
 .nocache
     cmp byte[curblank],0
     jne .nodrawlineb2
-    call drawline
+    profile_drawline .nodrawlineb2
 .nodrawlineb2
     cmp byte[curexecstate],2
     je near pexecs
@@ -818,7 +864,9 @@ NEWSYM cpuover
     jne .nonewgfx
 ;    cmp byte[NextNGDisplay],0
 ;    je .nonewgfx
+    profile_hook os32_perf_ppu_begin
     call StartDrawNewGfx
+    profile_hook os32_profile_end
 .nonewgfx
     cmp byte[GUIQuit],1
     jne .notGUIQuit
@@ -918,7 +966,9 @@ NEWSYM cpuover
     inc word[curypos]
     cmp byte[NoInputRead],1
     je .noinputread
+    profile_hook os32_perf_input_begin
     ccallv ReadInputDevice
+    profile_hook os32_profile_end
 .noinputread
 
     ;Pause and Frame increment
@@ -969,7 +1019,9 @@ NEWSYM cpuover
 .noframeincr
 
     pushad
+    profile_hook os32_perf_ppu_begin
     call StartDrawNewGfx
+    profile_hook os32_profile_end
     ccallv showvideo
     ccallv cachevideo
     popad
@@ -1119,10 +1171,17 @@ NEWSYM cpuover
 
 .overy
 %ifdef __OS32__
+    profile_hook os32_perf_core_end
     ccallv os32_sound_frame
+    profile_hook os32_perf_input_begin
     ccallv os32_poll_timer
+    profile_hook os32_profile_end
 %ifdef OS32_PROBE
+%ifdef OS32_CAPTURE
     ccallv os32_probe_frame, [wramdata]
+%elifdef OS32_PERF
+    ccallv os32_perf_frame
+%endif
 %endif
 %endif
     mov dh,80
@@ -1180,7 +1239,9 @@ NEWSYM cpuover
     mov byte[NMIEnab],01h
 %ifdef __OS32__
 %ifdef OS32_PROBE
+%ifdef OS32_CAPTURE
     ccallv os32_probe_state_keys
+%endif
 %endif
     ; Stack layout of frame_registers in c_execute.c.
     push eax
@@ -1196,6 +1257,7 @@ NEWSYM cpuover
     pop edi
     pop eax
 .frame_start
+    profile_hook os32_perf_core_begin
 %endif
     ccallv starthdma
     ; check for VIRQ/HIRQ/NMI
@@ -1231,7 +1293,7 @@ NEWSYM cpuover
 .nocache2
     cmp byte[curblank],0
     jne .nodrawline
-    call drawline
+    profile_drawline .nodrawline
 .nodrawline
     cmp byte[intrset],1
     jne .nointrset2
