@@ -361,6 +361,9 @@ Pause frame modes
 
 void BackupPauseFrame()
 {
+#ifdef __OS32__
+  if (!SpecialPauseBackup) SpecialPauseBackup = malloc(rewind_state_size);
+#endif
   if (SpecialPauseBackup)
   {
     copy_state_data(SpecialPauseBackup, memcpyinc, csm_save_rewind);
@@ -381,6 +384,9 @@ void RestorePauseFrame()
 void DeallocPauseFrame()
 {
   if (SpecialPauseBackup) { free(SpecialPauseBackup); }
+#ifdef __OS32__
+  SpecialPauseBackup = 0;
+#endif
 }
 
 #define ActualRewindFrames (uint32_t)(RewindFrames * (romispal ? 10 : 12))
@@ -460,10 +466,16 @@ void SetupRewindBuffer()
 {
   //For special rewind case to help out pauses
   DeallocPauseFrame();
+#ifndef __OS32__
   SpecialPauseBackup = malloc(rewind_state_size);
+#endif
 
   //For standard rewinds
   if (StateBackup) { free(StateBackup); }
+#ifdef __OS32__
+  StateBackup = 0;
+  if (!KeyRewind && !MovieProcessing) { AllocatedRewindStates = 0; return; }
+#endif
   for (; RewindStates; RewindStates--)
   {
     StateBackup = 0;

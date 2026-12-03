@@ -574,6 +574,7 @@ void inittable(void)
 	mosjmptab[14] = mosdraw16;
 #endif
 
+#ifndef __OS32__
 	mosjmptab16b[ 0] = mosdraw216b;
 	mosjmptab16b[ 1] = mosdraw316b;
 	mosjmptab16b[ 2] = mosdraw416b;
@@ -637,6 +638,8 @@ void inittable(void)
 	mosjmptab16bntms[12] = mosdraw1416bntms;
 	mosjmptab16bntms[13] = mosdraw1516bntms;
 	mosjmptab16bntms[14] = mosdraw1616bntms;
+
+#endif
 
 	// set ngpalcon4b
 	for (u4 i = 0; i != 32; ++i)

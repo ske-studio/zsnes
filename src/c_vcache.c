@@ -536,6 +536,9 @@ show_gamma:;
 }
 
 
+#ifdef __OS32__
+void genfulladdtab(void) {}
+#else
 #ifdef __MSDOS__
 static void genfulladdtabred(void)
 {
@@ -574,6 +577,7 @@ void genfulladdtab(void)
 	}
 }
 
+#endif
 
 void ConvertToAFormat(void)
 {

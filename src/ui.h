@@ -13,6 +13,11 @@ bool cycleinputdevice2(void);
 
 void DisplayBatteryStatus(void);
 
+#ifdef __OS32__
+bool os32_reserve_rom(unsigned size);
+void os32_expand_rom(void);
+#endif
+
 extern eop* dspRptr[256];
 extern eop* dspWptr[256];
 extern eop* regptra[0x3000];

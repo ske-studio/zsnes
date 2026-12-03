@@ -123,5 +123,7 @@ void LoadPicture(void)
 
 void Clear2xSaIBuffer(void)
 {
+#ifndef __OS32__
   memset(vidbufferofsb, 0xFF, 576*256);
+#endif
 }
