@@ -943,9 +943,16 @@ static void handle_params(int argc, char *argv[])
     }
     else //Param with no - or / prefix
     {
-      if (argv[i] && !init_rom_path(argv[i]))
+      if (argv[i] && (!init_rom_path(argv[i])
+#ifdef __OS32__
+                      || ZCartName[0] == '\0'
+#endif
+                     ))
       {
         printf("Could not load: %s\n", argv[i]);
+#ifdef __OS32__
+        exit(EXIT_FAILURE);
+#endif
       }
 
       if ((STCart2 = argv[i+1])) //Sufami Turbo second cart

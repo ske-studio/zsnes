@@ -119,6 +119,11 @@ void init(void)
 	u4 const vol = MusicRelVol * 128 * 0xA3D70A3DULL >> 38;
 	MusicVol = vol < 127 ? vol : 127;
 
+#if defined(__OS32__) && defined(OS32_PROBE)
+	/* The probe must reach the frame boundary without input. */
+	u1 const pause_load = PauseLoad;
+	PauseLoad = 0;
+#endif
 	if (AutoState == 1) LoadSecondState();
 
 	// FIX STATMAT
@@ -129,6 +134,9 @@ void init(void)
 		// Load the specified state file
 		loadstate2();
 	}
+#if defined(__OS32__) && defined(OS32_PROBE)
+	PauseLoad = pause_load;
+#endif
 
 	if (1 <= autoloadmovie && autoloadmovie <= 10)
 	{

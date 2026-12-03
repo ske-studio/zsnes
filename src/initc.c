@@ -823,7 +823,11 @@ void loadFile(char *filename)
   for (;;)
   {
     struct stat stat_results;
+#ifdef __OS32__
+    if (stat_dir(ZRomPath, filename, &stat_results) != 0) { return; }
+#else
     stat_dir(ZRomPath, filename, &stat_results);
+#endif
 
     if ((uint32_t)stat_results.st_size <= maxromspace+512-curromspace)
     {
@@ -838,7 +842,16 @@ void loadFile(char *filename)
         fseek(fp, 512, SEEK_SET);
       }
 
+#ifdef __OS32__
+      if (fread(ROM+curromspace, 1, stat_results.st_size, fp) != (size_t)stat_results.st_size)
+      {
+        fclose(fp);
+        curromspace = 0;
+        return;
+      }
+#else
       fread(ROM+curromspace, stat_results.st_size, 1, fp);
+#endif
       fclose(fp);
 
       curromspace += stat_results.st_size;
@@ -2439,7 +2452,11 @@ bool loadfileGUI(void)
     else
     {
       puts("Error opening file!\n");
+#ifdef __OS32__
+      exit(EXIT_FAILURE);
+#else
       DosExit();
+#endif
     }
   }
 

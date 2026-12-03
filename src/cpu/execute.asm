@@ -452,6 +452,13 @@ NEWSYM INCRFrame, db 0
 NEWSYM NoHDMALine, db 0
 SECTION .text
 
+%ifdef __OS32__
+EXTSYM os32_poll_timer
+%ifdef OS32_PROBE
+EXTSYM os32_probe_frame
+%endif
+%endif
+
 NEWSYM cpuover
     cmp word[curypos],0
     jne .nortoreset
@@ -1096,6 +1103,12 @@ NEWSYM cpuover
 
 
 .overy
+%ifdef __OS32__
+    ccallv os32_poll_timer
+%ifdef OS32_PROBE
+    ccallv os32_probe_frame, [wramdata]
+%endif
+%endif
     mov dh,80
 %ifdef __MSDOS__
     cmp byte[smallscreenon],1
