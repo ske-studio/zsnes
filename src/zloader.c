@@ -127,7 +127,9 @@ static void display_help()
   put_line("  -0      Force black blackground in 8-bit modes");
 #endif
   put_line("  -1 #/-2 #   Select Player 1/2 Input :");
-#ifdef __MSDOS__
+#ifdef __OS32__
+  put_line("                0 = None             1 = Keyboard");
+#elif defined(__MSDOS__)
   put_line("                0 = None             1 = Keyboard         2 = 2 button pad");
   put_line("                3 = 4 button pad     4 = 6 button pad     5 = 8 button pad");
   put_line("                6 = Sidewinder #1    7 = Sidewinder #2    8 = Sidewinder #3");
@@ -250,7 +252,10 @@ static void display_help()
   put_line("            21 = VARIABLE   ODS WIN    22 = CUSTOM     OD  FULL");
 #endif
 #endif
-#ifdef __MSDOS__
+#ifdef __OS32__
+#define VIDEO_MODE_COUNT (NumVideoModes - 1)
+  put_line("             0 = OS32");
+#elif defined(__MSDOS__)
 #define VIDEO_MODE_COUNT 18
   put_line("             0 = 256x224x8B   MODEQ     1 = 256x240x8B  MODEQ");
   put_line("             2 = 256x256x8B   MODEQ     3 = 320x224x8B  MODEX");
@@ -567,7 +572,7 @@ static void handle_params(int argc, char *argv[])
 
   for (i = 1; i < argc; i++)
   {
-    #ifndef __UNIXSDL__
+    #if !defined(__UNIXSDL__) && !defined(__OS32__)
     if (argv[i][0] == '-' || argv[i][0] == '/')
     #else
     if (argv[i][0] == '-')
@@ -602,7 +607,11 @@ static void handle_params(int argc, char *argv[])
           case '2': //Player 2 Input
             i++;
 
+            #ifdef __OS32__
+            if ((pl2contrl = zatoi(argv[i])) >= NumInputDevices)
+            #else
             if ((pl2contrl = zatoi(argv[i])) > NumInputDevices)
+            #endif
             {
               printf("Player 2 Input must be a value from 0 to %u!\n", NumInputDevices);
               zexit_error();
@@ -983,6 +992,8 @@ static void ZCleanup()
 
 #ifdef __WIN32__
 int PASCAL WinMain(HINSTANCE const hInstance, HINSTANCE const hPrevInstance, PSTR const szCmdLine, int const iCmdShow)
+#elif defined(__OS32__)
+int zsnes_main(int argc, char **argv)
 #else
 int main(int const argc, char** const argv)
 #endif
@@ -1010,6 +1021,13 @@ int main(int const argc, char** const argv)
 #endif
 		zstart();
 	}
+#ifdef __OS32__
+	else
+	{
+		perror("init_paths");
+		return EXIT_FAILURE;
+	}
+#endif
 
 	return 0;
 }

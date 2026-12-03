@@ -297,9 +297,16 @@ bool init_paths(char *launch_command)
   INIT_NAME_HELPER(ZState, SAVE_NAME_SIZE);
   INIT_NAME_HELPER(ZSaveST2, SAVE_NAME_SIZE);
 
+#ifdef __OS32__
+  char *os32_getcwd_with_slash(char *buf, size_t size);
+  if (os32_getcwd_with_slash(ZStartPath, PATH_SIZE))
+#else
   if (getcwd(ZStartPath, PATH_SIZE))
+#endif
   {
+#ifndef __OS32__
     strcatslash(ZStartPath);
+#endif
 
     cfgpath_ensure(launch_command);
 

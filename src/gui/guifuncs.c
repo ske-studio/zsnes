@@ -57,6 +57,9 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #include <unistd.h>
 #endif
 
+#ifdef __OS32__
+#include "../c_intrf.h"
+#endif
 #include "../initc.h"
 #include "../macros.h"
 #include "../zpath.h"
@@ -336,7 +339,7 @@ void GUIRestoreVars()
   psr_cfg_run(read_md_vars, ZCfgPath, "zmovie.cfg");
   psr_cfg_run(read_input_vars, ZCfgPath, "zinput.cfg");
 
-#ifdef __MSDOS__
+#if defined(__MSDOS__) && !defined(__OS32__)
   CheckValueBounds(&pl1contrl, 0, 16, 1, UB);
   CheckValueBounds(&pl1p209, 0, 1, 0, UB);
   CheckValueBounds(&pl2contrl, 0, 16, 0, UB);
@@ -420,7 +423,9 @@ void GUIRestoreVars()
   CheckValueBounds(&PrevFSMode, 0, 4, 3, UB);
 #endif
 #endif
-#ifdef __MSDOS__
+#ifdef __OS32__
+  CheckValueBounds(&cvidmode, 0, NumVideoModes - 1, 0, UB);
+#elif defined(__MSDOS__)
   CheckValueBounds(&cvidmode, 0, 18, 4, UB);
 #endif
 #ifndef __MSDOS__
