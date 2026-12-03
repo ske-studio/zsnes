@@ -967,12 +967,15 @@ static bool normal_state_io(char *name, bool save, bool frame_only)
   struct state_io io = { .file = fp };
   normal_io = &io;
   normal_frame_only = frame_only;
-  bool ok = state_header(fp, os32_state_rom_crc, save);
-  if (ok && save) {
-    zst_save(fp, false, true);
-    ok = state_flush(&io);
-  } else if (ok) {
-    ok = zst_load(fp, 0);
+  bool ok = state_header(fp, os32_state_rom_crc, save) && state_codec_open(&io, save);
+  if (ok) {
+    if (save) {
+      zst_save(fp, false, true);
+      ok = state_flush(&io);
+    } else {
+      ok = zst_load(fp, 0);
+    }
+    state_codec_close(&io, save);
   }
   normal_io = NULL;
   STATE_TIMER(close_start);
