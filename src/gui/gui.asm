@@ -431,6 +431,9 @@ GUIt1ccSwap db 0
 GUIskipnextkey42 db 0
 
 SECTION .text
+%ifdef __OS32__
+EXTSYM GUIinit18_2hz, GUIinit36_4hz
+%else
 NEWSYM GUIinit18_2hz
   mov al,00110110b
   out 43h,al
@@ -449,6 +452,7 @@ NEWSYM GUIinit36_4hz
   out 40h,al
   ret
 
+%endif
 NEWSYM GUI36hzcall
   inc dword[GUIt1cc]
   inc dword[SnowMover]
@@ -1018,6 +1022,7 @@ NEWSYM StartGUI
   jne .nosnow
   call DrawSnow
 .nosnow
+%ifndef __OS32__
   cmp byte[GUIEffect],2
   jne .nowater
   call DrawWater
@@ -1034,6 +1039,7 @@ NEWSYM StartGUI
   jne .nosmoke
   call DrawSmoke
 .nosmoke
+%endif
 
   cmp dword[GUIEditStringcWin],0
   je .noblink
@@ -2407,27 +2413,26 @@ GUISetPal:
   ; Fixed Color Scale = 0 .. 31
   mov dx,03C8h
   mov al,0
-  out dx,al
+  palette_out
   inc dx
-  out dx,al
-  out dx,al
-  out dx,al
-
+  palette_out
+  palette_out
+  palette_out
   inc al
   mov dx,03C8h
   mov bl,1
-  out dx,al
+  palette_out
   inc dx
 .loopd
   mov al,bl
   add al,[GUIRAdd]
-  out dx,al
+  palette_out
   mov al,bl
   add al,[GUIGAdd]
-  out dx,al
+  palette_out
   mov al,bl
   add al,[GUIBAdd]
-  out dx,al
+  palette_out
   inc bl
   cmp bl,32
   jne .loopd
@@ -2435,14 +2440,14 @@ GUISetPal:
   mov dx,03C8h
   mov bl,32
   mov al,32
-  out dx,al
+  palette_out
   inc dx
 .loopc
   mov al,bl
   add al,al
-  out dx,al
-  out dx,al
-  out dx,al
+  palette_out
+  palette_out
+  palette_out
   inc bl
   cmp bl,64
   jne .loopc
@@ -2451,7 +2456,7 @@ GUISetPal:
   mov al,96
   mov dx,03C8h
   mov bl,0
-  out dx,al
+  palette_out
   inc dx
 .loope
   mov al,bl
@@ -2460,21 +2465,21 @@ GUISetPal:
   add al,al
   add al,ah
   shr al,2
-  out dx,al
+  palette_out
   mov al,bl
   add al,[GUIGAdd]
   mov ah,al
   add al,al
   add al,ah
   shr al,2
-  out dx,al
+  palette_out
   mov al,bl
   add al,[GUIBAdd]
   mov ah,al
   add al,al
   add al,ah
   shr al,2
-  out dx,al
+  palette_out
   inc bl
   cmp bl,32
   jne .loope
@@ -2539,7 +2544,7 @@ GUISetPal:
   mov dx,03C8h
   mov al,128
   mov cl,20
-  out dx,al
+  palette_out
   mov bh,0
   mov ah,0
   inc dx
@@ -2547,11 +2552,11 @@ GUISetPal:
   add bh,2
   inc ah
   mov al,63
-  out dx,al
+  palette_out
   mov al,bh
-  out dx,al
+  palette_out
   mov al,ah
-  out dx,al
+  palette_out
   dec cl
   jnz .loopf
 
@@ -2714,7 +2719,7 @@ GUISetPal:
   mov dx,03C8h
   mov al,189
   mov bl,0
-  out dx,al
+  palette_out
   inc dx
 .loopi
   mov al,bl
@@ -2722,10 +2727,10 @@ GUISetPal:
   mov ah,bl
   shr ah,1
   sub al,ah
-  out dx,al
-  out dx,al
+  palette_out
+  palette_out
   add al,ah
-  out dx,al
+  palette_out
   inc bl
   cmp bl,64
   jne .loopi

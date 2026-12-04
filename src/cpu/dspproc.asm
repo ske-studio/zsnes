@@ -549,6 +549,10 @@ NEWSYM AdjustFrequency
       mov [SPCBlockNum],ebx
 .next
 
+%ifdef __OS32__
+      EXTSYM os32_sound_rate
+      mov eax,[os32_sound_rate]
+%else
       mov ecx,[SoundQuality]
       mov eax,[SBToSPCSpeeds+ecx*4]
 %ifdef __MSDOS__
@@ -561,6 +565,7 @@ NEWSYM AdjustFrequency
 .vibrafix
       mov eax,[SBToSPCSpeeds2+ecx*4]
 .not16bit
+%endif
 %endif
       mov [SBToSPC],eax
       mov [SBRateb],eax

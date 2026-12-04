@@ -511,7 +511,11 @@ ProcessCombo:
     jmp .nextsession
 
 SECTION .data
+%ifdef __OS32__
+NEWSYM TurboSw, db 0
+%else
 TurboSw db 0
+%endif
 ComboProg times 5 db 0
 ComboPtr  times 5 db 0
 KeyLPress dd 0
@@ -557,7 +561,11 @@ NEWSYM ReadInputDevice
     mov byte[TurboCB],02h
 .noturbo30
     ; Read External Devices (Joystick, PPort, etc.)
+%ifdef __OS32__
+    ccallv JoyRead
+%else
     call JoyRead
+%endif
     ; Process Data
     mov dword[JoyAOrig],0
     mov dword[JoyBOrig],0

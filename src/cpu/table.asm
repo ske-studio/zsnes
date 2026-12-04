@@ -94,6 +94,7 @@ NEWSYM inittable
     mov dword[mosjmptab+48],mosdraw14
     mov dword[mosjmptab+52],mosdraw15
     mov dword[mosjmptab+56],mosdraw16
+%ifndef __OS32__
     mov dword[mosjmptab16b],mosdraw216b
     mov dword[mosjmptab16b+4],mosdraw316b
     mov dword[mosjmptab16b+8],mosdraw416b
@@ -154,6 +155,7 @@ NEWSYM inittable
     mov dword[mosjmptab16bntms+48],mosdraw1416bntms
     mov dword[mosjmptab16bntms+52],mosdraw1516bntms
     mov dword[mosjmptab16bntms+56],mosdraw1616bntms
+%endif
     ; set ngpalcon4b
     mov ecx,20h
     xor eax,eax

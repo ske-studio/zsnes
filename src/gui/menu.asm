@@ -112,9 +112,15 @@ NEWSYM showmenu
     je near .nopalread
     mov edi,[vidbuffer]
     add edi,100000
+%ifdef __OS32__
+    EXTSYM os32_palette_save
+    inc edi
+    ccallv os32_palette_save, edi
+    dec edi
+%else
     mov dx,03C7h
     mov al,0
-    out dx,al
+    palette_out
     mov dx,03C9h
     mov ecx,768
     mov byte[edi],12
@@ -126,6 +132,7 @@ NEWSYM showmenu
     inc edi
     dec ecx
     jnz .b
+%endif
 .nopalread
 
     cmp byte[cbitmode],1
@@ -133,30 +140,30 @@ NEWSYM showmenu
     ; set palette of colors 128,144, and 160 to white, blue, and red
     mov al,128
     mov dx,03C8h
-    out dx,al
+    palette_out
     inc dx
     mov al,63
-    out dx,al
-    out dx,al
-    out dx,al
+    palette_out
+    palette_out
+    palette_out
     mov al,144
     mov dx,03C8h
-    out dx,al
+    palette_out
     inc dx
     xor al,al
-    out dx,al
-    out dx,al
+    palette_out
+    palette_out
     mov al,50
-    out dx,al
+    palette_out
     mov al,160
     mov dx,03C8h
-    out dx,al
+    palette_out
     inc dx
     mov al,45
-    out dx,al
+    palette_out
     xor al,al
-    out dx,al
-    out dx,al
+    palette_out
+    palette_out
 .nopal16b
 
     mov byte[NoInputRead],0
@@ -413,19 +420,26 @@ NEWSYM showmenu
     je near .nopalwrite
     mov edi,[vidbuffer]
     add edi,100000
+%ifdef __OS32__
+    EXTSYM os32_palette_restore
+    inc edi
+    ccallv os32_palette_restore, edi
+    dec edi
+%else
     mov dx,03C8h
     mov al,0
-    out dx,al
+    palette_out
     mov dx,03C9h
     mov ecx,768
     inc edi
 .c
     mov al,[edi]
     shr al,2
-    out dx,al
+    palette_out
     inc edi
     dec ecx
     jnz .c
+%endif
 .nopalwrite
     mov eax,pressed
     mov ecx,256

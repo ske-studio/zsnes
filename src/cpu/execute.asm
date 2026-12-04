@@ -157,7 +157,8 @@ VoiceStartMute:
 
 
 %macro stim 0
-%ifdef __MSDOS__
+%ifdef __OS32__
+%elifdef __MSDOS__
     sti
 %endif
 %endmacro
@@ -359,7 +360,25 @@ reexecuteb2:
 
     call splitflags
 
+%ifdef __OS32__
+%ifdef OS32_CAPTURE
+    EXTSYM os32_probe_start
+    ccallv os32_probe_start
+%elifdef OS32_PERF
+    EXTSYM os32_perf_start
+    ccallv os32_perf_start
+%endif
+    cmp byte[os32_state_resume],0
+    je .ordinary
+    mov byte[os32_state_resume],0
+    call os32_resume_frame
+    jmp .executed
+.ordinary
+%endif
     call execute
+%ifdef __OS32__
+.executed
+%endif
 
     call joinflags
 
@@ -549,6 +568,9 @@ SECTION .text
 ;*******************************************************
 
 ; sets to either 60Hz or 50Hz depending on PAL/NTSC
+%ifdef __OS32__
+EXTSYM init60hz, init18_2hz
+%else
 NEWSYM init60hz
     cmp byte[romispal],0
     jne .dopal
@@ -605,6 +627,7 @@ NEWSYM handler8hseg
     iretd
 %endif
 
+%endif
 SECTION .data
 NEWSYM timeradj, dd 65536
 NEWSYM t1cc, dw 0
@@ -614,7 +637,9 @@ SECTION .text
 ; Int 09h vector
 ;*******************************************************
 
-%ifdef __MSDOS__
+%ifdef __OS32__
+; OS32 delivers keyboard events through the SDK.
+%elifdef __MSDOS__
 SECTION .bss
 NEWSYM skipnextkey42, resb 1
 SECTION .text
@@ -747,7 +772,10 @@ NEWSYM exitloop
 ALIGN16
 
 %macro FlipCheck 0
-%ifdef __MSDOS__
+%ifdef __OS32__
+   EXTSYM os32_flip_check
+   ccallv os32_flip_check
+%elifdef __MSDOS__
    cmp byte[FlipWait],0
    je %%noflip
    push edx
@@ -841,6 +869,48 @@ NEWSYM EMUPause, db 0
 NEWSYM INCRFrame, db 0
 NEWSYM NoHDMALine, db 0
 SECTION .text
+
+%ifdef __OS32__
+EXTSYM os32_sound_frame
+EXTSYM os32_poll_timer
+EXTSYM os32_state_resume
+NEWSYM os32_resume_frame
+    jmp cpuover.frame_start
+%ifdef OS32_PROBE
+%ifdef OS32_CAPTURE
+EXTSYM os32_probe_frame, os32_probe_state_keys
+%endif
+%endif
+%endif
+
+%ifdef __OS32__
+%ifdef OS32_PROBE
+%ifdef OS32_PERF
+EXTSYM os32_profile_active, os32_profile_end
+EXTSYM os32_perf_frame, os32_perf_core_begin, os32_perf_core_end
+EXTSYM os32_perf_ppu_begin, os32_perf_input_begin
+%endif
+%endif
+%endif
+
+; drawline sets FLAGS at entry, and both callers overwrite FLAGS at return.
+; Keep the unprofiled scanline path to one conditional branch.
+%macro profile_drawline 1
+%ifdef __OS32__
+%ifdef OS32_PROBE
+%ifdef OS32_PERF
+    cmp byte[os32_profile_active],0
+    je %%plain
+    ccallv os32_perf_ppu_begin
+    call drawline
+    ccallv os32_profile_end
+    jmp %1
+%%plain:
+%endif
+%endif
+%endif
+    call drawline
+%endmacro
 
 NEWSYM cpuover
     dec esi
@@ -1140,7 +1210,7 @@ NEWSYM cpuover
 .nocache
     cmp byte[curblank],0
     jne .nodrawlineb2
-    call drawline
+    profile_drawline .nodrawlineb2
 .nodrawlineb2
     cmp byte[curexecstate],2
     je near pexecs
@@ -1180,7 +1250,9 @@ NEWSYM cpuover
     jne .nonewgfx
 ;    cmp byte[NextNGDisplay],0
 ;    je .nonewgfx
+    profile_hook os32_perf_ppu_begin
     call StartDrawNewGfx
+    profile_hook os32_profile_end
 .nonewgfx
     cmp byte[GUIQuit],1
     je near endprog
@@ -1243,12 +1315,14 @@ NEWSYM cpuover
     jb .skipmenupop
     dec byte[nextmenupopup]
 .skipmenupop
+%ifndef __OS32__
     mov eax,[KeySaveState]
     test byte[pressed+eax],01h
     jnz near exitloop
     mov eax,[KeyLoadState]
     test byte[pressed+eax],01h
     jnz near exitloop
+%endif
     mov eax,[KeyInsrtChap]
     test byte[pressed+eax],01h
     jnz near exitloop
@@ -1275,8 +1349,10 @@ NEWSYM cpuover
     inc word[curypos]
     cmp byte[NoInputRead],1
     je .noinputread
+    profile_hook os32_perf_input_begin
     call ReadInputDevice
-.noinputread
+    profile_hook os32_profile_end
+    .noinputread
 
     ;Pause and Frame increment
     cmp byte[PauseFrameMode],3
@@ -1314,6 +1390,15 @@ NEWSYM cpuover
     jmp .noprocmovie
 .nopauseframemode2
 
+%ifdef __OS32__
+    ; A state key during pause advances to the next frame boundary.
+    mov eax,[KeySaveState]
+    test byte[pressed+eax],1
+    jnz .noemupause
+    mov eax,[KeyLoadState]
+    test byte[pressed+eax],1
+    jnz .noemupause
+%endif
     cmp byte[INCRFrame],1
     jne .noframeincr
     xor byte[INCRFrame],1
@@ -1478,6 +1563,20 @@ NEWSYM cpuover
 
 
 .overy
+%ifdef __OS32__
+    profile_hook os32_perf_core_end
+    ccallv os32_sound_frame
+    profile_hook os32_perf_input_begin
+    ccallv os32_poll_timer
+    profile_hook os32_profile_end
+%ifdef OS32_PROBE
+%ifdef OS32_CAPTURE
+    ccallv os32_probe_frame, [wramdata]
+%elifdef OS32_PERF
+    ccallv os32_perf_frame
+%endif
+%endif
+%endif
     mov dh,80
 %ifdef __MSDOS__
     cmp byte[smallscreenon],1
@@ -1531,6 +1630,74 @@ NEWSYM cpuover
     mov dword[spc700read],0
 .novblch
     mov byte[NMIEnab],01h
+%ifdef __OS32__
+%ifdef OS32_PROBE
+%ifdef OS32_CAPTURE
+    ccallv os32_probe_state_keys
+%endif
+%endif
+    mov eax,[KeySaveState]
+    test byte[pressed+eax],1
+    jnz .save_load
+    mov eax,[KeyLoadState]
+    test byte[pressed+eax],1
+    jz .frame_start
+.save_load
+    call joinflags
+    mov [xp],dl
+    mov [curcyc],dh
+    mov [spcPCRam],ebp
+    mov [Curtableaddr],edi
+    mov ecx,esi
+    sub ecx,[initaddrl]
+    mov [xpc],cx
+    cmp eax,[KeySaveState]
+    jne .load_state
+    mov byte[pressed+eax],2
+    ccallv statesaver
+    jmp .state_done
+.load_state
+    ccallv loadstate
+    cmp byte[os32_state_resume],0
+    je .state_done
+    mov byte[os32_state_resume],0
+    call UpdateDPage
+    cmp byte[SFXEnable],0
+    je .restore_pc
+    call UpdateSFX
+.restore_pc
+    xor ebx,ebx
+    xor ecx,ecx
+    xor edx,edx
+    mov bl,[xpb]
+    mov ax,[xpc]
+    test ax,8000h
+    jz .frame_loweraddr
+    mov esi,[snesmmap+ebx*4]
+    jmp .frame_skiplower
+.frame_loweraddr
+    cmp ax,4300h
+    jb .frame_lower
+    cmp dword[memtabler8+ebx*4],regaccessbankr8
+    je .frame_dma
+.frame_lower
+    mov esi,[snesmap2+ebx*4]
+    jmp .frame_skiplower
+.frame_dma
+    mov esi,dmadata-4300h
+.frame_skiplower
+    mov [initaddrl],esi
+    add esi,eax                 ; add program counter to address
+    mov dl,[xp]                 ; set flags
+    mov dh,[curcyc]             ; set cycles
+
+    mov edi,[Curtableaddr]
+    mov ebp,[spcPCRam]
+.state_done
+    call splitflags
+.frame_start
+    profile_hook os32_perf_core_begin
+%endif
     call starthdma
     ; check for VIRQ/HIRQ/NMI
     ProcessIRQStuff
@@ -1565,7 +1732,7 @@ NEWSYM cpuover
 .nocache2
     cmp byte[curblank],0
     jne .nodrawline
-    call drawline
+    profile_drawline .nodrawline
 .nodrawline
     cmp byte[intrset],1
     jne .nointrset2

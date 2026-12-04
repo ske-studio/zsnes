@@ -47,7 +47,15 @@ typedef unsigned short mode_t;
 #define false 0
 #endif
 
-#ifdef __UNIXSDL__
+#ifdef __OS32__
+#include <os32/os32_ls.h>
+#define DIR_SLASH "/"
+#define DIR_SLASH_C '/'
+#define DIR_SLASH_C_OTHER '\\'
+#define ROOT_LEN 1 //"/"
+#define DIR_R_ACCESS (F_OK)
+#define IS_ABSOLUTE(path) (*(path) == DIR_SLASH_C)
+#elif defined(__UNIXSDL__)
 #define DIR_SLASH "/"
 #define DIR_SLASH_C '/'
 #define DIR_SLASH_C_OTHER '\\'
@@ -69,10 +77,18 @@ typedef unsigned short mode_t;
 #define realpath_native realpath
 #else
 #define PATH_SIZE 256
+#ifdef __OS32__
+#define NAME_SIZE OS32_LS_NAME_SIZE
+#else
 #define NAME_SIZE 13
+#endif
 #define realpath_native realpath_sfn
 #endif
 
+#ifdef __OS32__
+/* 1.51 stores both normal states and SRAM in this directory. */
+#define ZSStatePath ZSramPath
+#endif
 extern char ZCfgFile[];
 extern char *ZStartPath, *ZCfgPath, *ZSramPath, *ZRomPath;
 extern char *ZSnapPath, *ZSpcPath;

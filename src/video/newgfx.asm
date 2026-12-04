@@ -957,8 +957,10 @@ NEWSYM StartDrawNewGfx
     mov ax,[resolutn]
     sub ax,8
     mov [reslbyl],ax
+%ifndef __OS32__
     cmp byte[cbitmode],1
     je near StartDrawNewGfx16b
+%endif
     push edx
     push esi
     push edi

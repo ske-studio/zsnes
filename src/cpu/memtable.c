@@ -178,7 +178,12 @@ void repackfunct()
     Voice4Status = Voice5Status = Voice6Status = Voice7Status = 0;
   }
 
+#ifdef __OS32__
+  // Match the full product used by WDSPReg6C when the rate is written.
+  NoiseInc = ((uint64_t)NoiseSpeeds[block & 0x1F] * dspPAdj) >> 17;
+#else
   NoiseInc = (((NoiseSpeeds[(block & 0x1F)] * dspPAdj) >> 17) & 0xFFFFFFFF);
+#endif
 
   Voice0Noise = bit_test(DSPMem[0x3D], 0);
   Voice1Noise = bit_test(DSPMem[0x3D], 1);

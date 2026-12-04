@@ -47,11 +47,25 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #include "chips/dsp4emu.h"
 #include "input.h"
 
+#ifdef __OS32__
+#include "state_io.h"
+#include "probe.h"
+#include "sound.h"
+extern unsigned int os32_state_rom_crc, NoisePointer, sramb4save;
+extern unsigned char TurboSw, CHIPBATT, echobuf[90000];
+extern unsigned int spcBuffera;
+bool os32_state_resume;
+bool zst_load(FILE *, size_t);
+int os32_rename_state(const char *, const char *);
+void init60hz(void);
+static struct state_io *normal_io;
+static bool normal_frame_only;
+#endif
 #define NUMCONV_FR3
 #define NUMCONV_FW3
 #include "numconv.h"
 
-#ifdef __MSDOS__
+#if defined(__MSDOS__) && !defined(__OS32__)
 #define clim() __asm__ __volatile__ ("cli");
 #define stim() __asm__ __volatile__ ("sti");
 #else
@@ -153,6 +167,14 @@ static void copy_state_data(unsigned char *buffer, void (*copy_func)(unsigned ch
   if (spcon)
   {
     copy_spc_data(&buffer, copy_func);
+#ifdef __OS32__
+    if (normal_io) {
+      copy_func(&buffer, &echoon0, PHdspsave2);
+      copy_func(&buffer, echobuf, sizeof(echobuf));
+      copy_func(&buffer, (void *)spcBuffera, 65536*4 + 4096);
+      copy_func(&buffer, &NoisePointer, sizeof(NoisePointer));
+    }
+#endif
     /*
     if (buffer) //Rewind stuff
     {
@@ -287,9 +309,16 @@ static void copy_state_data(unsigned char *buffer, void (*copy_func)(unsigned ch
   if (method != csm_load_zst_old)
   {
     copy_extra_data(&buffer, copy_func);
+#ifdef __OS32__
+    if (normal_io) copy_func(&buffer, &TurboSw, sizeof(TurboSw));
+#endif
 
     //We don't load SRAM from new states if box isn't checked
-    if ((method != csm_load_zst_new) || SRAMState)
+    if ((method != csm_load_zst_new) || SRAMState
+#ifdef __OS32__
+        || normal_io
+#endif
+       )
     {
       copy_func(&buffer, sram, ramsize);
     }
@@ -349,6 +378,9 @@ Pause frame modes
 
 void BackupPauseFrame()
 {
+#ifdef __OS32__
+  if (!SpecialPauseBackup) SpecialPauseBackup = malloc(rewind_state_size);
+#endif
   if (SpecialPauseBackup)
   {
     copy_state_data(SpecialPauseBackup, memcpyinc, csm_save_rewind);
@@ -369,6 +401,9 @@ void RestorePauseFrame()
 void DeallocPauseFrame()
 {
   if (SpecialPauseBackup) { free(SpecialPauseBackup); }
+#ifdef __OS32__
+  SpecialPauseBackup = 0;
+#endif
 }
 
 #define ActualRewindFrames (unsigned int)(RewindFrames * (romispal ? 10 : 12))
@@ -448,10 +483,16 @@ void SetupRewindBuffer()
 {
   //For special rewind case to help out pauses
   DeallocPauseFrame();
+#ifndef __OS32__
   SpecialPauseBackup = malloc(rewind_state_size);
+#endif
 
   //For standard rewinds
   if (StateBackup) { free(StateBackup); }
+#ifdef __OS32__
+  StateBackup = 0;
+  if (!KeyRewind && !MovieProcessing) { AllocatedRewindStates = 0; return; }
+#endif
   for (; RewindStates; RewindStates--)
   {
     StateBackup = 0;
@@ -662,11 +703,13 @@ time_t newestfiledate;
 char *zst_name()
 {
   static char buffer[7];
+#ifndef __OS32__
   if ((MovieProcessing == MOVIE_PLAYBACK) || (MovieProcessing == MOVIE_RECORD))
   {
     sprintf(buffer, "%.2d.zst", current_zst);
     return(buffer);
   }
+#endif
   strcpy(buffer, "zst");
   if (current_zst)
   {
@@ -684,13 +727,17 @@ void zst_determine_newest()
 {
   struct stat filestat;
 
+#ifndef __OS32__
   if ((MovieProcessing == MOVIE_PLAYBACK) || (MovieProcessing == MOVIE_RECORD)) { mzt_chdir_up(); }
+#endif
   if (!stat_dir(ZSramPath, zst_name(), &filestat) && filestat.st_mtime > newestfiledate)
   {
     newestfiledate = filestat.st_mtime;
     newest_zst = current_zst;
   }
+#ifndef __OS32__
   if ((MovieProcessing == MOVIE_PLAYBACK) || (MovieProcessing == MOVIE_RECORD)) { mzt_chdir_down(); }
+#endif
 }
 
 void zst_init()
@@ -710,9 +757,13 @@ int zst_exists()
 {
   int ret;
 
+#ifndef __OS32__
   if ((MovieProcessing == MOVIE_PLAYBACK) || (MovieProcessing == MOVIE_RECORD)) { mzt_chdir_up(); }
+#endif
   ret = access_dir(ZSramPath, zst_name(), F_OK) ? 0 : 1;
+#ifndef __OS32__
   if ((MovieProcessing == MOVIE_PLAYBACK) || (MovieProcessing == MOVIE_RECORD)){ mzt_chdir_down(); }
+#endif
 
   return(ret);
 }
@@ -755,6 +806,33 @@ static bool zst_save_compressed(FILE *fp)
   return(worked);
 }
 
+#ifdef __OS32__
+static void write_normal(uint8_t **unused, void *data, size_t len)
+{
+  state_write(normal_io, data, len);
+}
+
+static void verify_normal(uint8_t **unused, void *data, size_t len)
+{
+  if (data == &spcon) {
+    uint8_t saved = 0;
+    state_read(normal_io, &saved, 1);
+    if (saved != spcon) normal_io->failed = true;
+  } else if (data == &curypos && normal_frame_only) {
+    uint16_t line = 1;
+    state_read(normal_io, (uint8_t *)&line, sizeof(line));
+    if (line != 0) normal_io->failed = true;
+  } else {
+    state_read(normal_io, NULL, len);
+  }
+}
+
+static void read_normal(uint8_t **unused, void *data, size_t len)
+{
+  state_read(normal_io, data == sram && !SRAMState ? NULL : data, len);
+}
+#endif
+
 void zst_save(FILE *fp, bool Thumbnail, bool Compress)
 {
   PrepareOffset();
@@ -772,6 +850,11 @@ void zst_save(FILE *fp, bool Thumbnail, bool Compress)
     SaveSA1(); //Convert SA-1 stuff to standard, non displacement format
   }
 
+#ifdef __OS32__
+  if (normal_io) {
+    copy_state_data(NULL, write_normal, csm_save_zst_new);
+  } else
+#endif
   if (!Compress || !zst_save_compressed(fp)) //If we don't want compressed or compression failed
   {
     fwrite(zst_header_cur, 1, sizeof(zst_header_cur)-1, fp); //-1 for null
@@ -844,8 +927,77 @@ void set_state_message(char *prefix, char *suffix)
   MessageOn = MsgCount;
 }
 
-void statesaver()
+#ifdef __OS32__
+/* The file is closed before replacing the previous slot on disk. */
+static bool normal_state_io(char *name, bool save, bool frame_only, bool *legacy)
 {
+  char path[PATH_SIZE], temp[sizeof(path)];
+  if (!state_path(ZSStatePath, name, path, sizeof(path)))
+    return false;
+  STATE_TIMER(open_start);
+  FILE *fp = save ? state_temp(ZSStatePath, temp, sizeof(temp)) : fopen(path, "rb");
+  STATE_TIME(STATE_FILE_OPEN, open_start);
+  if (!fp) return false;
+  struct state_io io = { .file = fp };
+  normal_io = &io;
+  normal_frame_only = frame_only;
+  bool ok = state_header(fp, os32_state_rom_crc, save, legacy) && state_codec_open(&io, save);
+  if (ok) {
+    if (save) {
+      zst_save(fp, false, true);
+      ok = state_flush(&io);
+    } else {
+      ok = zst_load(fp, 0);
+    }
+    state_codec_close(&io, save);
+  }
+  normal_io = NULL;
+  STATE_TIMER(close_start);
+  if (fclose(fp) && save) ok = false;
+  STATE_TIME(STATE_FILE_CLOSE, close_start);
+  if (save) {
+    if (ok) {
+      STATE_TIMER(rename_start);
+      ok = state_replace(temp, path, os32_rename_state);
+      STATE_TIME(STATE_RENAME, rename_start);
+    }
+    if (!ok) remove(temp);
+  }
+  return ok;
+}
+#endif
+
+void statesaver(void)
+{
+#ifdef __OS32__
+#if defined(OS32_PROBE) && defined(OS32_CAPTURE)
+  os32_probe_state_begin(true);
+#endif
+  DeallocPauseFrame();
+  PauseFrameMode = 0;
+  unsigned previous = current_zst;
+  if (!isextension(ZStateName, "zss")) {
+    current_zst = (current_zst + AutoIncSaveSlot) % 100;
+    zst_name();
+  }
+  STATE_TIMER(stop_start);
+  // Stop DMA before the synchronous codec and filesystem calls.
+  os32_snd_abort();
+  STATE_TIME(STATE_SOUND_STOP, stop_start);
+  bool ok = normal_state_io(ZStateName, true, false, NULL);
+  if (!ok && !isextension(ZStateName, "zss")) {
+    current_zst = previous;
+    zst_name();
+  }
+  set_state_message("STATE ", ok ? " SAVED." : " SAVE FAILED.");
+  STATE_TIMER(sound_open_start);
+  StartSound();
+  STATE_TIME(STATE_SOUND_OPEN, sound_open_start);
+  init60hz();
+#if defined(OS32_PROBE) && defined(OS32_CAPTURE)
+  os32_probe_state_result(true, ok);
+#endif
+#else
   if (MovieProcessing == MOVIE_RECORD)
   {
     //'Auto increment savestate slot' code
@@ -915,6 +1067,7 @@ void statesaver()
   }
 
   stim();
+#endif
 }
 
 extern unsigned int Totalbyteloaded, SfxMemTable[256], SfxCPB;
@@ -956,6 +1109,20 @@ bool zst_load(FILE *fp, size_t Compressed)
 {
   size_t zst_version = 0;
 
+#ifdef __OS32__
+  if (normal_io) {
+    copy_state_data(NULL, verify_normal, csm_save_zst_new);
+    if (!state_end(normal_io) || fseek(fp, 0, SEEK_SET) ||
+        !state_header(fp, os32_state_rom_crc, false, NULL)) return false;
+    normal_io->pos = normal_io->size = 0;
+    copy_state_data(NULL, read_normal, csm_load_zst_new);
+    if (!state_end(normal_io)) {
+      fputs("zsnes: state read failed during restore\n", stderr);
+      exit(EXIT_FAILURE);
+    }
+    zst_version = 143;
+  } else
+#endif
   if (Compressed)
   {
     if (!zst_load_compressed(fp, Compressed))
@@ -1018,16 +1185,30 @@ bool zst_load(FILE *fp, size_t Compressed)
     spcnumread = 0;
   }
 
+#ifdef __OS32__
+  if (!normal_io || curypos != 0)
+#else
   if (MovieProcessing != MOVIE_RECORD)
+#endif
   {
     nexthdma = 0;
   }
 
   repackfunct();
-  initpitch();
+#ifdef __OS32__
+  /* The cached pitch is portable; the phase increment uses the live rate. */
+  if (normal_io) {
+    if (spcon) os32_sound_restore_pitch();
+  } else
+#endif
+    initpitch();
   ResetOffset();
   ResetState();
-  procexecloop();
+#ifdef __OS32__
+  if (normal_io) { asm_call(dosmakepal); }
+  else
+#endif
+    procexecloop();
 
   return(true);
 }
@@ -1121,6 +1302,36 @@ void stateloader(char *statename, bool keycheck, bool xfercheck)
     MessageOn = MsgCount;
   }
 
+#ifdef __OS32__
+#if defined(OS32_PROBE) && defined(OS32_CAPTURE)
+  os32_probe_state_begin(false);
+#endif
+  if (!isextension(statename, "zss")) zst_name();
+  os32_state_resume = false;
+  DeallocPauseFrame();
+  PauseFrameMode = 0;
+  STATE_TIMER(stop_start);
+  os32_snd_abort();
+  STATE_TIME(STATE_SOUND_STOP, stop_start);
+  // Select the live DSP rate before applying the saved pitches and phases.
+  STATE_TIMER(sound_open_start);
+  StartSound();
+  STATE_TIME(STATE_SOUND_OPEN, sound_open_start);
+  bool legacy = false;
+  bool ok = normal_state_io(statename, false, keycheck, &legacy);
+  if (legacy) { Msgptr = "ZSS1 STATE UNSUPPORTED."; MessageOn = MsgCount; }
+  else set_state_message("STATE ", ok ? " LOADED." : " LOAD FAILED.");
+  if (ok) {
+    os32_state_resume = curypos == 0;
+    if (PauseLoad) EMUPause = true;
+    if (ramsize && ((SFXEnable || SA1Enable || SETAEnable) ? CHIPBATT : SRAMState))
+      sramb4save = 5 * 60;
+  }
+  init60hz();
+#if defined(OS32_PROBE) && defined(OS32_CAPTURE)
+  os32_probe_state_result(false, ok);
+#endif
+#else
   if (MZTForceRTR == RTR_REPLAY_TO_RECORD && (MovieProcessing == MOVIE_PLAYBACK))
   {
     MovieRecord();
@@ -1207,6 +1418,7 @@ void stateloader(char *statename, bool keycheck, bool xfercheck)
   Voice4Disable = Voice5Disable = Voice6Disable = Voice7Disable = 1;
 
   stim();
+#endif
 }
 
 void debugloadstate()

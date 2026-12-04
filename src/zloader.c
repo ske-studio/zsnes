@@ -42,6 +42,9 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #endif
 #endif
 #include "asm_call.h"
+#ifdef __OS32__
+extern const unsigned int NumVideoModes;
+#endif
 #include "cfg.h"
 #include "input.h"
 #include "zpath.h"
@@ -91,7 +94,9 @@ static void display_help()
   put_line("  -0      Force black blackground in 8-bit modes");
 #endif
   put_line("  -1 #/-2 #   Select Player 1/2 Input :");
-#ifdef __MSDOS__
+#ifdef __OS32__
+  put_line("                0 = None             1 = Keyboard");
+#elif defined(__MSDOS__)
   put_line("                0 = None             1 = Keyboard         2 = 2 button pad");
   put_line("                3 = 4 button pad     4 = 6 button pad     5 = 8 button pad");
   put_line("                6 = Sidewinder #1    7 = Sidewinder #2    8 = Sidewinder #3");
@@ -214,7 +219,10 @@ static void display_help()
   put_line("            21 = VARIABLE   ODS WIN    22 = CUSTOM     OD  FULL");
 #endif
 #endif
-#ifdef __MSDOS__
+#ifdef __OS32__
+#define VIDEO_MODE_COUNT (NumVideoModes - 1)
+  put_line("             0 = OS32");
+#elif defined(__MSDOS__)
 #define VIDEO_MODE_COUNT 18
   put_line("             0 = 256x224x8B   MODEQ     1 = 256x240x8B  MODEQ");
   put_line("             2 = 256x256x8B   MODEQ     3 = 320x224x8B  MODEX");
@@ -531,7 +539,7 @@ static void handle_params(int argc, char *argv[])
 
   for (i = 1; i < argc; i++)
   {
-    #ifndef __UNIXSDL__
+    #if !defined(__UNIXSDL__) && !defined(__OS32__)
     if (argv[i][0] == '-' || argv[i][0] == '/')
     #else
     if (argv[i][0] == '-')
@@ -892,9 +900,16 @@ static void handle_params(int argc, char *argv[])
     }
     else //Param with no - or / prefix
     {
-      if (argv[i] && !init_rom_path(argv[i]))
+      if (argv[i] && (!init_rom_path(argv[i])
+#ifdef __OS32__
+                      || ZCartName[0] == '\0'
+#endif
+                     ))
       {
         printf("Could not load: %s\n", argv[i]);
+#ifdef __OS32__
+        exit(EXIT_FAILURE);
+#endif
       }
 
       if ((STCart2 = argv[i+1])) //Sufami Turbo second cart
@@ -948,9 +963,15 @@ void zmain(int zargc, char *zargv[])
     handle_params(zargc, zargv);
 
     atexit(ZCleanup);
+#ifdef __OS32__
+    if (!*ZCartName) { fputs("Usage: zsnes [options] ROM\n", stderr); exit(EXIT_FAILURE); }
+#endif
     srand(time(0));
     zstart();
   }
+#ifdef __OS32__
+  else { perror("init_paths"); exit(EXIT_FAILURE); }
+#endif
 }
 
 #ifdef __WIN32__
@@ -963,7 +984,11 @@ int PASCAL WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
   return(0);
 }
 #else
+#ifdef __OS32__
+int zsnes_main(int zargc, char *zargv[])
+#else
 int main(int zargc, char *zargv[])
+#endif
 {
   zmain(zargc, zargv);
   return(0);

@@ -71,9 +71,64 @@ section .note.GNU-stack noalloc noexec nowrite progbits
 %endmacro
 %endif
 
+; DOS DAC writes used by the indexed renderer and menus.
+%macro palette_out 0
+%ifdef __OS32__
+    EXTSYM os32_palette_select, os32_palette_component
+    pushfd
+    push eax
+    movzx eax,al
+    cmp dx,03C8h
+    jne %%component
+    ccallv os32_palette_select, eax
+    jmp %%done
+%%component:
+    ccallv os32_palette_component, eax
+%%done:
+    pop eax
+    popfd
+%else
+    out dx,al
+%endif
+%endmacro
+
 %macro ALIGN32 0
   times ($$-$) & 1Fh nop    ; Long word alignment
 %endmacro
 %macro ALIGN16 0
   times ($$-$) & 1Fh nop    ; Long word alignment
 %endmacro
+
+%ifdef __OS32__
+%macro ccallv 1-3
+    pushad
+    mov ebp,esp
+    and esp,-16
+%if %0 == 2
+    sub esp,12
+    push dword %2
+%elif %0 == 3
+    sub esp,8
+    push dword %3
+    push dword %2
+%endif
+    call %1
+    mov esp,ebp
+    popad
+%endmacro
+%endif
+%macro profile_hook 1
+%ifdef __OS32__
+%ifdef OS32_PROBE
+%ifdef OS32_PERF
+    pushfd
+    cmp byte[os32_profile_active],0
+    je %%disabled
+    ccallv %1
+%%disabled:
+    popfd
+%endif
+%endif
+%endif
+%endmacro
+

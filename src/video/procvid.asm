@@ -53,9 +53,15 @@ EXTSYM numlockptr
 %endif
 
 %ifdef __MSDOS__
+%ifndef __OS32__
 %include "video/2xsaimmx.inc"
 %endif
+%endif
+%ifdef __OS32__
+EXTSYM DOSClearScreen,GetScreen
+%else
 %include "video/copyvid.inc"
+%endif
 
 SECTION .text
 
@@ -1233,6 +1239,11 @@ NEWSYM drawbox16b
 %endmacro
 
 %macro testpressed 1
+%ifdef __OS32__
+    EXTSYM os32_yield,JoyRead
+    ccallv os32_yield
+    ccallv JoyRead
+%endif
     push eax
     mov eax,[current_zst]
     mov bl,10
@@ -1750,6 +1761,10 @@ NEWSYM saveselect
     mov word[t1cc],0
     mov byte[csounddisable],0
     call StartSound
+%ifdef __OS32__
+    EXTSYM init60hz
+    ccallv init60hz
+%endif
 
 %ifdef __MSDOS__
     call dosmakepal
@@ -2039,6 +2054,10 @@ SECTION .text
     mov word[t1cc],0
     mov byte[csounddisable],0
     call StartSound
+%ifdef __OS32__
+    EXTSYM init60hz
+    ccallv init60hz
+%endif
     mov byte[f3menuen],0
     mov byte[ForceNonTransp],0
     mov byte[GUIOn],0
@@ -2200,7 +2219,7 @@ NEWSYM makepalb
     mov [ebx],cx
     mov al,ah
     mov dx,03C8h
-    out dx,al
+    palette_out
     mov ax,cx
     and al,01Fh
     mov bh,[maxbr]
@@ -2215,7 +2234,7 @@ NEWSYM makepalb
     jbe .nor
     mov al,63
 .nor
-    out dx,al
+    palette_out
     mov ax,cx
     shr ax,5
     and al,01Fh
@@ -2229,7 +2248,7 @@ NEWSYM makepalb
     jbe .nog
     mov al,63
 .nog
-    out dx,al
+    palette_out
     mov ax,cx
     shr ax,10
     and al,01Fh
@@ -2243,7 +2262,7 @@ NEWSYM makepalb
     jbe .nob
     mov al,63
 .nob
-    out dx,al
+    palette_out
     pop ebx
     pop eax
     add edi,2
@@ -2258,20 +2277,20 @@ NEWSYM makepalb
     je .nochange128
     mov dx,03C8h
     mov al,128
-    out dx,al
+    palette_out
     mov al,63
     inc dx
-    out dx,al
-    out dx,al
-    out dx,al
+    palette_out
+    palette_out
+    palette_out
     mov dx,03C8h
     mov al,128+64
-    out dx,al
+    palette_out
     mov al,0
     inc dx
-    out dx,al
-    out dx,al
-    out dx,al
+    palette_out
+    palette_out
+    palette_out
 .nochange128
     cmp byte[V8Mode],1
     jne .noveg2
@@ -2348,7 +2367,7 @@ NEWSYM doschangepal
     mov [ebx],cx
     mov al,ah
     mov dx,03C8h
-    out dx,al
+    palette_out
     mov ax,cx
     and al,01Fh
     mov bh,[maxbr]
@@ -2363,7 +2382,7 @@ NEWSYM doschangepal
     mov al,63
 .nor
     inc dx
-    out dx,al
+    palette_out
     mov ax,cx
     shr ax,5
     and al,01Fh
@@ -2377,7 +2396,7 @@ NEWSYM doschangepal
     jbe .nog
     mov al,63
 .nog
-    out dx,al
+    palette_out
     mov ax,cx
     shr ax,10
     and al,01Fh
@@ -2391,7 +2410,7 @@ NEWSYM doschangepal
     jbe .nob
     mov al,63
 .nob
-    out dx,al
+    palette_out
     pop ebx
     pop eax
 .nochange
@@ -2405,12 +2424,12 @@ NEWSYM doschangepal
     je .nochange128
     mov dx,03C8h
     mov al,128
-    out dx,al
+    palette_out
     mov al,63
     inc dx
-    out dx,al
-    out dx,al
-    out dx,al
+    palette_out
+    palette_out
+    palette_out
 .nochange128
     cmp byte[V8Mode],1
     jne .noveg2
@@ -2897,6 +2916,9 @@ NEWSYM sounddisplay
     ret
 
 NEWSYM waitvsync
+%ifdef __OS32__
+    ret
+%else
     mov dx,3DAh             ;VGA status port
 ;.loop
 ;    in al,dx
@@ -2908,6 +2930,7 @@ NEWSYM waitvsync
     jz .loop2               ;updating the screen
     ret
 
+%endif
 SECTION .data
 NEWSYM prevengval, db 10
 
@@ -2915,6 +2938,33 @@ NEWSYM prevengval, db 10
 SECTION .text
 
 NEWSYM copyvid
+%ifdef __OS32__
+%ifdef OS32_PROBE
+    cmp byte[curblank],0
+    jne .uncaptured
+%ifdef OS32_CAPTURE
+    push eax
+    EXTSYM os32_probe_pixels
+    movzx eax,word[resolutn]
+    ccallv os32_probe_pixels, [vidbuffer], eax
+    pop eax
+%elifdef OS32_PERF
+    EXTSYM os32_perf_rendered
+    ccallv os32_perf_rendered
+%endif
+.uncaptured
+%endif
+%endif
+%ifdef OS32_PERF
+    EXTSYM os32_profile_active,os32_perf_present_begin,os32_profile_end
+    cmp byte[os32_profile_active],0
+    je .present
+    ccallv os32_perf_present_begin
+    call .present
+    ccallv os32_profile_end
+    ret
+.present
+%endif
     mov dword[.sdrawptr],0
     ; Test if add table needs updating
     cmp byte[cbitmode],0

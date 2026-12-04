@@ -77,10 +77,17 @@ I'd fix that if anyone knows if that parameter defines something I can check
 #define ASM_CALL(func) ASM_COMMAND(call _ ## func)
 #endif
 
+#ifdef __OS32__
+#define OS32_ASM_CLOBBERS ::: "cc", "memory"
+#else
+#define OS32_ASM_CLOBBERS
+#endif
+
 #define asm_call(func) __asm__ __volatile__ ( \
 PUSHAD \
 ASM_CALL(func) \
 POPAD \
+OS32_ASM_CLOBBERS \
 );
 
 #else //MSVC

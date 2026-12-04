@@ -46,12 +46,19 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
 #ifndef _MSC_VER
 #include <stdint.h>
+#ifdef __OS32__
+#include "zdir.h"
+#else
 #include <dirent.h>
+#endif
 #include <unistd.h>
 #endif
 
 #include "../zpath.h"
 #include "../md.h"
+#ifdef __OS32__
+extern const unsigned int NumVideoModes;
+#endif
 #include "../cfg.h"
 #include "../input.h"
 #include "../asm_call.h"
@@ -114,7 +121,13 @@ void LoadCustomFont()
   else
   {
     memcpy(GUIFontData1,GUIFontData,705);
+#if defined(__OS32__) && defined(OS32_PROBE)
+    return; /* Keep the built-in font in a read-only observation run. */
+#endif
     fp = fopen_dir(ZCfgPath, "zfont.txt", "w");
+#ifdef __OS32__
+    if (!fp) return;
+#endif
     fputs("; empty space 0x00\n00000000\n00000000\n00000000\n00000000\n00000000\n",fp);
     fputs("; 0 0x01\n01110000\n10011000\n10101000\n11001000\n01110000\n",fp);
     fputs("; 1 0x02\n00100000\n01100000\n00100000\n00100000\n01110000\n",fp);
@@ -327,7 +340,7 @@ void GUIRestoreVars()
   psr_cfg_run(read_md_vars, ZCfgPath, "zmovie.cfg");
   psr_cfg_run(read_input_vars, ZCfgPath, "zinput.cfg");
 
-#ifdef __MSDOS__
+#if defined(__MSDOS__) && !defined(__OS32__)
   CheckValueBounds(&pl1contrl, 0, 16, 1, UB);
   CheckValueBounds(&pl1p209, 0, 1, 0, UB);
   CheckValueBounds(&pl2contrl, 0, 16, 0, UB);
@@ -407,7 +420,9 @@ void GUIRestoreVars()
   CheckValueBounds(&PrevFSMode, 0, 4, 3, UB);
 #endif
 #endif
-#ifdef __MSDOS__
+#ifdef __OS32__
+  CheckValueBounds(&cvidmode, 0, NumVideoModes - 1, 0, UB);
+#elif defined(__MSDOS__)
   CheckValueBounds(&cvidmode, 0, 18, 4, UB);
 #endif
 #ifndef __MSDOS__
@@ -1020,7 +1035,7 @@ char **selected_names = 0; //Used to point to requested one
 #define LIST_IN  BIT(2)
 #define LIST_DN  BIT(3)
 
-#ifdef __MSDOS__
+#if defined(__MSDOS__) && !defined(__OS32__)
 #define main_names et_names
 #define LIST_MAIN LIST_ETN
 #else
@@ -1168,6 +1183,9 @@ void populate_lists(unsigned int lists, bool snes_ext_match)
 #ifdef __MSDOS__
           if (lists&LIST_ETN)
           {
+#ifdef __OS32__
+            add_list(&et_names, entry->d_name);
+#else
             if (!_USE_LFN) //_USE_LFN won't be true when running under pure DOS
             {
               add_list(&et_names, entry->d_name);
@@ -1187,6 +1205,7 @@ void populate_lists(unsigned int lists, bool snes_ext_match)
                 add_list(&et_names, sfn);
               }
             }
+#endif
           }
 #endif
         }
@@ -1197,7 +1216,7 @@ void populate_lists(unsigned int lists, bool snes_ext_match)
 
   if (lists&LIST_DN)
   {
-#ifndef __UNIXSDL__
+#if !defined(__UNIXSDL__) && !defined(__OS32__)
     unsigned int drives = GetLogicalDrives(), i = 0;
 #endif
 
@@ -1207,7 +1226,7 @@ void populate_lists(unsigned int lists, bool snes_ext_match)
       sort((intptr_t *)d_names, offset, (size_t)(*d_names), swapdirs);
     }
 
-#ifndef __UNIXSDL__
+#if !defined(__UNIXSDL__) && !defined(__OS32__)
     while (i < 26)
     {
       if (drives&BIT(i))
@@ -1272,9 +1291,23 @@ void loadquickfname(const unsigned char slot)
 {
   if (prevloaddnamel[1+slot*512]) // replace with better test
   {
+#ifdef __OS32__
+    const char *path = (char *)prevloaddnamel+1+slot*512;
+    const char *name = (char *)prevloadfnamel+slot*512;
+    size_t path_len = strnlen(path, PATH_SIZE);
+    size_t name_len = strnlen(name, NAME_SIZE);
+    if (name_len == NAME_SIZE || path_len == PATH_SIZE ||
+        (path_len == PATH_SIZE-1 && path[path_len-1] != DIR_SLASH_C &&
+         path[path_len-1] != DIR_SLASH_C_OTHER)) return;
+    memcpy(ZRomPath, path, path_len+1);
+    memcpy(ZCartName, name, name_len+1);
+#else
     strcpy(ZRomPath, (char *)prevloaddnamel+1+slot*512);
+#endif
     strcatslash(ZRomPath);
+#ifndef __OS32__
     strcpy(ZCartName, (char *)prevloadfnamel+slot*512);
+#endif
 
     if (!access_dir(ZRomPath, ZCartName, R_OK))
     {
@@ -1373,10 +1406,13 @@ void GUILoadData()
   GUICBHold = 0;
   if (GUIcurrentfilewin) // directories
   {
+#ifdef __OS32__
+    if (!GUIdirentries) return;
+#endif
     nameptr = d_names[GUIcurrentdircursloc+2];
 
     strcatslash(ZRomPath);
-    #ifndef __UNIXSDL__
+    #if !defined(__UNIXSDL__) && !defined(__OS32__)
     if ((strlen(nameptr) == 4) && (nameptr[2] == ':')) // MS drives are stored as '[?:]',
     { // so we can't use quick string catenation to browse through
       strncpy(ZRomPath, nameptr+1, 2);
@@ -1392,6 +1428,9 @@ void GUILoadData()
       }
       else
       {
+#ifdef __OS32__
+        if (strlen(ZRomPath)+strlen(nameptr)+sizeof(DIR_SLASH) > PATH_SIZE) return;
+#endif
         strcat(ZRomPath, nameptr);
       }
       strcatslash(ZRomPath);
@@ -1401,9 +1440,16 @@ void GUILoadData()
   }
   else // files
   {
+#ifdef __OS32__
+    if (!GUIfileentries) return;
+#endif
     nameptr = main_names[GUIcurrentcursloc+2];
 
+#ifdef __OS32__
+    if (strlcpy(ZCartName, nameptr, NAME_SIZE) >= NAME_SIZE) return;
+#else
     strcpy(ZCartName, nameptr);
+#endif
 
     if (!prevlfreeze)
     {
@@ -1455,6 +1501,9 @@ void GUILoadManualDir()
     char path_buff[PATH_SIZE];
     bool realpath_success;
 
+#ifdef __OS32__
+    natify_slashes(GUILoadTextA);
+#endif
     if ((GUILoadPos > ROOT_LEN) && (GUILoadTextA[GUILoadPos-1] == DIR_SLASH_C))
     {
       GUILoadTextA[GUILoadPos-1] = 0;
@@ -1654,7 +1703,7 @@ int GUILoadKeysNavigate()
   return(0);
 }
 
-#ifdef __UNIXSDL__
+#if defined(__UNIXSDL__) || defined(__OS32__)
 #define DriveCount() 0
 #else
 static unsigned int DriveCount()
@@ -1689,6 +1738,9 @@ void GUILoadKeysJumpTo()
 
   GUILoadTextA[GUILoadPos] = 0;
 
+#ifdef __OS32__
+  if (GUIcurrentfilewin ? !GUIdirentries : !GUIfileentries) return;
+#endif
   if (GUIcurrentfilewin == 1)
   {
     GUIJT_currentviewloc = &GUIcurrentdirviewloc;

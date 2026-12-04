@@ -93,7 +93,9 @@ void LoadPicture()
 
   memset(PrevPicture, 0, pic_size);
 
+#ifndef __OS32__
   if ((MovieProcessing == MOVIE_PLAYBACK) || (MovieProcessing == MOVIE_RECORD)) { mzt_chdir_up(); }
+#endif
   if ((fp = fopen_dir(ZSramPath, zst_name(), "rb")))
   {
     unsigned int file_size;
@@ -109,10 +111,14 @@ void LoadPicture()
 
     fclose(fp);
   }
+#ifndef __OS32__
   if ((MovieProcessing == MOVIE_PLAYBACK) || (MovieProcessing == MOVIE_RECORD)) { mzt_chdir_down(); }
+#endif
 }
 
 void Clear2xSaIBuffer()
 {
+#ifndef __OS32__
   memset(vidbufferofsb, 0xFF, 576*256);
+#endif
 }

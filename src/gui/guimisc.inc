@@ -518,6 +518,9 @@ NEWSYM JoyExists,  resb 1
 NEWSYM JoyExists2, resb 1
 
 SECTION .text
+%ifdef __OS32__
+EXTSYM GetCoords, GetCoords3
+%else
 NEWSYM GetCoords
   mov dword[JoyX],0
   mov dword[JoyY],0
@@ -618,3 +621,4 @@ NEWSYM GetCoords3
 .nomore
   sti
   ret
+%endif

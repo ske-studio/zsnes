@@ -322,15 +322,24 @@ NEWSYM cachevideo
 
     cmp byte[frameskip],0
     jne near .frameskip
+%ifdef OS32_PERF
+    EXTSYM os32_profile_active,os32_profile_end,os32_perf_input_begin,os32_perf_ppu_begin
+%endif
+    profile_hook os32_perf_input_begin
     cmp word[t1cc],ax
     jae .skipt1ccc
 .noskip
+%ifdef __OS32__
+    ccallv Check60hz
+%else
     push eax
     call Check60hz
     pop eax
+%endif
     cmp word[t1cc],ax
     jb .noskip
 .skipt1ccc
+    profile_hook os32_profile_end
     sub word[t1cc],ax
     cmp word[t1cc],ax
     jb .noskip2
@@ -339,6 +348,13 @@ NEWSYM cachevideo
     mov cl,[maxskip]
     cmp byte[fskipped],cl
     jbe near .nofrskip
+%ifdef OS32_PROBE
+    EXTSYM os32_drop_ticks
+    push eax
+    movzx eax,word[t1cc]
+    ccallv os32_drop_ticks, eax
+    pop eax
+%endif
     mov word[t1cc],0
     mov byte[curblank],0
 .noskip2
@@ -679,6 +695,13 @@ NEWSYM cachevideo
     jmp .nomin
 .min
     mov dword[Msgptr],frlv0
+%ifdef OS32_PROBE
+    EXTSYM os32_drop_ticks
+    push eax
+    movzx eax,word[t1cc]
+    ccallv os32_drop_ticks, eax
+    pop eax
+%endif
     mov word[t1cc],0
 .nomin
     mov eax,[MsgCount]
@@ -848,6 +871,7 @@ NEWSYM cachevideo
     mov [vidbuffer],ebx
 
 NEWSYM docache
+    profile_hook os32_perf_ppu_begin
     xor ebx,ebx
     mov bl,[bgmode]
     shl bl,2
@@ -902,6 +926,7 @@ NEWSYM docache
     ; fill background with 0's unless 16-bit/new graphics engine mode is on
     xor ecx,ecx
     pop es
+    profile_hook os32_profile_end
 NEWSYM yesblank
     pop edx
     pop edi
@@ -3912,6 +3937,12 @@ NEWSYM vesa2_usbit,     dd 0            ; Unused bit in proper bit location
 NEWSYM ErrorPointer,    dd 0
 
 SECTION .text
+%ifdef __OS32__
+NEWSYM genfulladdtab
+NEWSYM genfulladdtabred
+NEWSYM genfulladdtabng
+    ret
+%else
 NEWSYM genfulladdtab
     ; Write to buffer
     cmp byte[newengen],1
@@ -3969,3 +4000,4 @@ NEWSYM genfulladdtabng
     dec cx
     jnz .loopers
     ret
+%endif

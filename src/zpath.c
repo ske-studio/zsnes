@@ -38,8 +38,14 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #endif
 #include <errno.h>
 
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
+#include "startup_probe.h"
+#endif
 #include "zpath.h"
 #include "cfg.h"
+#if defined(__OS32__) && defined(OS32_PROBE)
+#include "input.h"
+#endif
 
 #ifdef __WIN32__
 #define mkdir_p(path) mkdir(path)
@@ -183,7 +189,14 @@ void deinit_paths()
 }
 
 #define INIT_PATH_HELPER(x) if ((x##Path = malloc(PATH_SIZE))) { x##Alloc = true; } else { return(false); }
-#define INIT_NAME_HELPER(x) if ((x##Name = malloc(NAME_SIZE))) { x##Alloc = true; *x##Name = 0; } else { return(false); }
+#define INIT_NAME_HELPER(x, size) if ((x##Name = malloc(size))) { x##Alloc = true; *x##Name = 0; } else { return(false); }
+
+#ifdef __OS32__
+/* Save names can acquire an extension when the cartridge name has none. */
+#define SAVE_NAME_SIZE (NAME_SIZE + sizeof(".zst") - 1)
+#else
+#define SAVE_NAME_SIZE NAME_SIZE
+#endif
 
 bool init_paths(char *launch_command)
 {
@@ -191,18 +204,31 @@ bool init_paths(char *launch_command)
 
   INIT_PATH_HELPER(ZStart);
   INIT_PATH_HELPER(ZRom);
-  INIT_NAME_HELPER(ZCart);
-  INIT_NAME_HELPER(ZSave);
-  INIT_NAME_HELPER(ZState);
-  INIT_NAME_HELPER(ZSaveST2);
+  INIT_NAME_HELPER(ZCart, NAME_SIZE);
+  INIT_NAME_HELPER(ZSave, SAVE_NAME_SIZE);
+  INIT_NAME_HELPER(ZState, SAVE_NAME_SIZE);
+  INIT_NAME_HELPER(ZSaveST2, SAVE_NAME_SIZE);
 
+#ifdef __OS32__
+  char *os32_getcwd_with_slash(char *buf, size_t size);
+  if (os32_getcwd_with_slash(ZStartPath, PATH_SIZE))
+#else
   if (getcwd(ZStartPath, PATH_SIZE))
+#endif
   {
+#ifndef __OS32__
     strcatslash(ZStartPath);
+#endif
 
     cfgpath_ensure(launch_command);
 
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
+    os32_probe_stamp(STARTUP_CONFIG_BEGIN);
+#endif
     GUIRestoreVars();
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
+    os32_probe_stamp(STARTUP_CONFIG_END);
+#endif
 
     if (*ROMPath && !access(strcutslash(ROMPath), DIR_R_ACCESS))
     {
@@ -236,6 +262,9 @@ bool init_paths(char *launch_command)
 
 void init_save_paths()
 {
+  #ifdef __OS32__
+  ZSramPath = ZStartPath;
+  #else
   if (*SRAMPath)
   {
     ZSramPath = SRAMPath;
@@ -249,6 +278,7 @@ void init_save_paths()
     #endif
   }
   strcatslash(ZSramPath);
+  #endif
 
   if (*SnapPath)
   {
@@ -492,6 +522,13 @@ void natify_slashes(char *str)
 
 char *strcutslash(char *str)
 {
+#ifdef __OS32__
+  if (strlen(str) <= ROOT_LEN)
+  {
+    natify_slashes(str);
+    return(str);
+  }
+#endif
   char *last_char = str+(strlen(str)-1);
 
   natify_slashes(str);
@@ -504,6 +541,9 @@ char *strcutslash(char *str)
 
 char *strcatslash(char *str)
 {
+#ifdef __OS32__
+  if (!*str) return(str);
+#endif
   natify_slashes(str);
   if (str[strlen(str)-1] != DIR_SLASH_C)
   {
@@ -531,6 +571,9 @@ bool isextension(const char *fname, const char *ext)
 {
   size_t fname_len = strlen(fname),
          ext_len = strlen(ext);
+#ifdef __OS32__
+  if (fname_len <= ext_len) return false;
+#endif
   return((fname[fname_len-(ext_len+1)] == '.') && !strcasecmp(fname+fname_len-ext_len, ext));
 }
 
@@ -696,6 +739,11 @@ char *realpath_tilde(const char *path, char *resolved_path)
 
 void psr_cfg_run(unsigned char (*psr_func)(const char *), const char *dir, const char *fname)
 {
+#if defined(__OS32__) && defined(OS32_PROBE)
+  // Observation settings and input mappings are for this run only.
+  if (psr_func == write_cfg_vars || psr_func == write_input_vars)
+    return;
+#endif
   char *path = strdupcat(dir, fname);
   if (path)
   {

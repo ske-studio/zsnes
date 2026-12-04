@@ -122,6 +122,19 @@ unsigned int ramsize;
 unsigned int ramsizeand;
 
 bool SplittedROM;
+#ifdef __OS32__
+#include <stdint.h>
+void os32_expand_rom(void);
+unsigned int os32_state_rom_crc;
+static unsigned state_rom_part(unsigned crc, unsigned size)
+{
+  crc = crc32(crc, (const unsigned char *)&size, sizeof(size));
+  return crc32(crc, (const unsigned char *)romdata, size);
+}
+#ifdef OS32_CAPTURE
+#include "startup_probe.h"
+#endif
+#endif
 unsigned int addOnStart;
 unsigned int addOnSize;
 
@@ -705,6 +718,12 @@ void MirrorROM(unsigned char *ROM)
     ROM[ROMSize++] = ROM[StartMirror++];
   }
 
+#ifdef __OS32__
+  /* A word read at the last byte can cross the physical mirror boundary. */
+  memcpy(ROM + maxromspace, ROM, 65536);
+  memcpy(ROM + maxromspace + 65536, "\x58\x80\xfe", 3);
+#endif
+
   //If ROM was too small before, but now decent size with mirroring, adjust location
   if (infoloc < Lo)
   {
@@ -803,7 +822,11 @@ void loadFile(char *filename)
   for (;;)
   {
     struct stat stat_results;
+#ifdef __OS32__
+    if (stat_dir(ZRomPath, filename, &stat_results)) return;
+#else
     stat_dir(ZRomPath, filename, &stat_results);
+#endif
 
     if ((unsigned int)stat_results.st_size <= maxromspace+512-curromspace)
     {
@@ -818,7 +841,16 @@ void loadFile(char *filename)
         fseek(fp, 512, SEEK_SET);
       }
 
+#ifdef __OS32__
+      if (fread(ROM+curromspace, 1, stat_results.st_size, fp) != (size_t)stat_results.st_size)
+      {
+        fclose(fp);
+        curromspace = 0;
+        return;
+      }
+#else
       fread(ROM+curromspace, stat_results.st_size, 1, fp);
+#endif
       fclose(fp);
 
       curromspace += stat_results.st_size;
@@ -1041,10 +1073,17 @@ extern unsigned char *sram;
 
 void SplitSetup(char *basepath, char *basefile, unsigned int MirrorSystem)
 {
+#ifdef __OS32__
+  os32_expand_rom();
+  unsigned loaded = curromspace;
+#endif
   unsigned char *ROM = (unsigned char *)romdata;
 
   curromspace = 0;
   if (maxromspace < addOnStart+addOnSize) { return; }
+#ifdef __OS32__
+  if (MirrorSystem == 1 && loaded < addOnSize) memset(ROM+loaded, 0xff, addOnSize-loaded);
+#endif
   memmove(ROM+addOnStart, ROM, addOnSize);
 
   if (!*basepath)
@@ -1058,6 +1097,11 @@ void SplitSetup(char *basepath, char *basefile, unsigned int MirrorSystem)
 
   if (!curromspace) { return; }
 
+#ifdef __OS32__
+  os32_state_rom_crc = state_rom_part(os32_state_rom_crc, curromspace);
+  if (curromspace < addOnStart)
+    memset(ROM+curromspace, 0xFF, addOnStart-curromspace);
+#endif
   switch (MirrorSystem)
   {
     case 1:
@@ -1091,7 +1135,13 @@ void SplitSupport()
   {
     addOnStart = 0x200000;
     addOnSize = 0x80000;
+#ifdef __OS32__
+    os32_state_rom_crc = state_rom_part(0, curromspace);
+#endif
     SplitSetup(SGPath, "SAMEGAME.ZIP", 1);
+#ifdef __OS32__
+    ROM = (char *)romdata;
+#endif
   }
 
   //SD Gundam G-Next add on
@@ -1100,13 +1150,24 @@ void SplitSupport()
   {
     addOnStart = 0x400000;
     addOnSize = 0x80000;
+#ifdef __OS32__
+    os32_state_rom_crc = state_rom_part(0, curromspace);
+#endif
     SplitSetup(GNextPath, "G-NEXT.ZIP", 2);
+#ifdef __OS32__
+    ROM = (char *)romdata;
+#endif
     addOnStart = 0x200000; //Correct for checksum calc
   }
 
   //Sufami Turbo
   if (!strncmp(ROM, "BANDAI SFC-ADX", 14))
   {
+#ifdef __OS32__
+    os32_state_rom_crc = state_rom_part(0, curromspace);
+    os32_expand_rom();
+    ROM = (char *)romdata;
+#endif
     if (!STCart2)
     {
       addOnStart = 0x100000;
@@ -1119,6 +1180,9 @@ void SplitSupport()
       memcpy(ROM+curromspace*3, ROM, curromspace);
       curromspace = 0;
       load_file_fs(STCart2);
+#ifdef __OS32__
+      os32_state_rom_crc = state_rom_part(os32_state_rom_crc, curromspace);
+#endif
       memcpy(ROM+curromspace, ROM, curromspace);
       SwapData(romdata, romdata+(curromspace>>1), curromspace>>1);
       addOnSize = curromspace<<2;
@@ -1164,6 +1228,9 @@ void loadROM()
 
   EMUPause = false;
   curromspace = 0;
+#ifdef __OS32__
+  os32_state_rom_crc = 0;
+#endif
 
   if (isextension(ZCartName, "jma"))
   {
@@ -1370,8 +1437,14 @@ void loadROM()
     NumofBytes = curromspace;
     NumofBanks = curromspace >> 15;
     BankCheck();
+#ifdef __OS32__
+    os32_state_rom_crc = crc32(SplittedROM ? os32_state_rom_crc : 0, ROM, curromspace);
+#endif
     curromsize = ROM[infoloc+ROMSizeOffset];
     chip_detect();
+#ifdef __OS32__
+    if (SFXEnable || SETAEnable || SA1Enable || SDD1Enable || SPC7110Enable || OBCEnable || C4Enable || BSEnable || curromsize == 13) os32_expand_rom();
+#endif
     SetupSramSize();
     calculate_state_sizes();
     InitRewindVars();
@@ -1506,7 +1579,11 @@ void headerhack()
 
   //Super Famista (J)
   //Shows black screen after one screen.
-  if (!strncmp((RomData+Lo),"\xbd\xb0\xca\xdf\xb0\xcc\xa7\xd0\xbd\xc0  ", 12))
+  if (
+#ifdef __OS32__
+      maxromspace > 0x27630 &&
+#endif
+      !strncmp((RomData+Lo),"\xbd\xb0\xca\xdf\xb0\xcc\xa7\xd0\xbd\xc0  ", 12))
   {
     RomData[0x2762F] = 0xEA;
     RomData[0x27630] = 0xEA;
@@ -1526,7 +1603,11 @@ void headerhack()
 
   //Deae Tonosama Appare Ichiban (J)
   //Shows some screen and hangs there.
-  if (!strncmp((RomData+Lo),"\xc3\xde\xb1\xb4\xc4\xc9\xbb\xcf", 8))
+  if (
+#ifdef __OS32__
+      maxromspace > 0x17837D &&
+#endif
+      !strncmp((RomData+Lo),"\xc3\xde\xb1\xb4\xc4\xc9\xbb\xcf", 8))
   {
     RomData[0x17837C] = 0xEA;
     RomData[0x17837D] = 0xEA;
@@ -1546,7 +1627,11 @@ void headerhack()
 
   //Accele Brid (J)
   //Hangs after some time in the first level.
-  if (!strncmp((RomData+Lo),"ACCELEBRID  ", 12))
+  if (
+#ifdef __OS32__
+      maxromspace > 0x34DA3 &&
+#endif
+      !strncmp((RomData+Lo),"ACCELEBRID  ", 12))
   {
     RomData[0x34DA2] = 0;
     RomData[0x34DA3] = 0;
@@ -1875,7 +1960,11 @@ void CheckROMType()
   }
 
   lorommapmode2 = 0;
-  if (!strncmp((char *)ROM+0x207FC0, "DERBY STALLION 96", 17) ||
+  unsigned derby_header = 0x207FC0;
+#ifdef __OS32__
+  derby_header %= maxromspace; /* Same byte as the full DOS mirror. */
+#endif
+  if (!strncmp((char *)ROM+derby_header, "DERBY STALLION 96", 17) ||
       !strncmp((char *)ROM+Lo, "SOUND NOVEL-TCOOL", 17))
   { lorommapmode2 = 1; }
 
@@ -2091,6 +2180,9 @@ void SetupROM()
   static bool CLforce = false;
   unsigned char *ROM = (unsigned char *)romdata;
 
+#if defined(__OS32__) && defined(OS32_CAPTURE)
+  os32_probe_stamp(STARTUP_SETUP_ROM_BEGIN);
+#endif
   CheckROMType();
   SetIRQVectors();
 
@@ -2136,6 +2228,9 @@ void SetupROM()
     totlines = 263;
     MsgCount = 120;
   }
+#if defined(__OS32__) && defined(OS32_CAPTURE)
+  os32_probe_stamp(STARTUP_SETUP_ROM_END);
+#endif
 }
 
 extern int NumComboLocl;
@@ -2231,6 +2326,17 @@ extern unsigned int SfxR0, SfxR1, SfxR2, SfxR3, SfxR4, SfxR5, SfxR6, SfxR7,
                    SfxR8, SfxR9, SfxR10, SfxR11, SfxR12, SfxR13, SfxR14, SfxR15;
 extern void *ram7f;
 
+#ifdef __OS32__
+static void map_rom(void **dest, unsigned offset, unsigned bias, size_t count, size_t step)
+{
+  while (count--) {
+    *dest++ = (unsigned char *)romdata + (offset % maxromspace) - bias;
+    offset += step;
+  }
+}
+#else
+#define map_rom(dest, offset, bias, count, step) map_set(dest, ROM + (offset) - (bias), count, step)
+#endif
 void map_lorom()
 {
   unsigned char *ROM = (unsigned char *)romdata;
@@ -2238,17 +2344,17 @@ void map_lorom()
 
   // set addresses 8000-FFFF
   // set banks 00-7F (80h x 32KB ROM banks @ 8000h)
-  map_set(snesmmap,ROM-0x8000,0x80,0x8000);
+  map_rom(snesmmap,0,0x8000,0x80,0x8000);
 
   // set banks 80-FF (80h x 32KB ROM banks @ 8000h)
   if (lorommapmode2)
   {
-    map_set(snesmmap+0x80,ROM+0x1F8000,0x20,0x8000);
-    map_set(snesmmap+0xA0,ROM+0x0F8000,0x60,0x8000);
+    map_rom(snesmmap+0x80,0x200000,0x8000,0x20,0x8000);
+    map_rom(snesmmap+0xA0,0x100000,0x8000,0x60,0x8000);
   }
   else
   {
-    map_set(snesmmap+0x80,ROM-0x8000,0x80,0x8000);
+    map_rom(snesmmap+0x80,0,0x8000,0x80,0x8000);
   }
 
   // set addresses 0000-7FFF
@@ -2256,13 +2362,13 @@ void map_lorom()
   map_set(snesmap2,wramdata,0x40,0);
 
   // set banks 40-7F (40h x 32KB ROM banks @ 8000h)
-  map_set(snesmap2+0x40,ROM+0x200000,0x40,0x8000);
+  map_rom(snesmap2+0x40, 0x200000, 0, 0x40, 0x8000);
 
   // set banks 80-BF (40h x WRAM)
   map_set(snesmap2+0x80,wramdata,0x40,0);
 
   // set banks C0-FF (40h x 32KB ROM banks @ 8000h)
-  map_set(snesmap2+0xC0,ROM+0x200000,0x40,0x8000);
+  map_rom(snesmap2+0xC0, 0x200000, 0, 0x40, 0x8000);
 
   // set banks 70-77 (07h x SRAM)
   for (x = 0x70; x <= 0x77; x++) { snesmap2[x] = sram; }
@@ -2279,29 +2385,29 @@ void map_hirom()
 
   // set addresses 8000-FFFF
   // set banks 00-3F (40h x 64KB ROM banks @10000h)
-  map_set(snesmmap,ROM,0x40,0x10000);
+  map_rom(snesmmap,0,0,0x40,0x10000);
 
   // set banks 40-7F (40h x 64KB ROM banks @10000h)
-  map_set(snesmmap+0x40,ROM,0x40,0x10000);
+  map_rom(snesmmap+0x40,0,0,0x40,0x10000);
 
   // set banks 80-BF (40h x 64KB ROM banks @10000h)
-  map_set(snesmmap+0x80,ROM,0x40,0x10000);
+  map_rom(snesmmap+0x80,0,0,0x40,0x10000);
 
   // set banks C0-FF (40h x 64KB ROM banks @10000h)
-  map_set(snesmmap+0xC0,ROM,0x40,0x10000);
+  map_rom(snesmmap+0xC0,0,0,0x40,0x10000);
 
   // set addresses 0000-7FFF
   // set banks 00-3F (40h x WRAM)
   map_set(snesmap2,wramdata,0x40,0);
 
   // set banks 40-7F (40h x 64KB ROM banks @10000h)
-  map_set(snesmap2+0x40,ROM,0x40,0x10000);
+  map_rom(snesmap2+0x40,0,0,0x40,0x10000);
 
   // set banks 80-BF (40h x WRAM)
   map_set(snesmap2+0x80,wramdata,0x40,0);
 
   // set banks C0-FF (40h x 64KB ROM banks @10000h)
-  map_set(snesmap2+0xC0,ROM,0x40,0x10000);
+  map_rom(snesmap2+0xC0,0,0,0x40,0x10000);
 
   // set banks 70-77 (07h x SRAM)
   for (x = 0x70; x <= 0x77; x++) { snesmap2[x] = sram; }
@@ -2548,7 +2654,13 @@ bool loadfileGUI()
   spcon = !SPCDisable;
   MessageOn = yesoutofmemory = IPSPatched = 0;
 
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
+  os32_probe_stamp(STARTUP_ROM_BEGIN);
+#endif
   loadROM();
+#if defined(__OS32__) && defined(OS32_PROBE) && defined(OS32_CAPTURE)
+  os32_probe_stamp(STARTUP_ROM_END);
+#endif
 
   if (curromspace)
   {

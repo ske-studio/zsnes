@@ -31,6 +31,9 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #endif
 
 #include "asm_call.h"
+#if defined(__OS32__) && defined(OS32_CAPTURE)
+#include "startup_probe.h"
+#endif
 #include "cfg.h"
 #include "input.h"
 #include "mmlib/mm.h"
@@ -207,7 +210,11 @@ void setnoise()
 static void outofmemory()
 {
   puts("You don't have enough memory to run this program!");
+#ifdef __OS32__
+  exit(EXIT_FAILURE);
+#else
   asm_call(DosExit);
+#endif
 }
 
 extern unsigned char wramdataa[65536], ram7fa[65536];
@@ -231,7 +238,9 @@ unsigned char vrama[65536];
 
 unsigned char mode7tab[65536];
 
+#ifndef __OS32__
 unsigned short fulladdtab[65536];
+#endif
 unsigned short VolumeConvTable[32768];
 unsigned int dspWptr[256];
 unsigned int dspRptr[256];
@@ -267,6 +276,58 @@ void deallocmem()
 
 #define AllocmemFail(ptr, size) if (!(ptr = malloc(size))) { outofmemory(); }
 
+#ifdef __OS32__
+enum { legacy_capacity = 6 * 1024 * 1024, rom_tail = 68 * 1024 };
+
+static unsigned rom_capacity_for_size(unsigned size)
+{
+  unsigned capacity = 65536; /* HiROM maps whole 64 KiB banks. */
+  while (capacity < size && capacity < legacy_capacity) capacity *= 2;
+  return capacity < legacy_capacity ? capacity : legacy_capacity;
+}
+
+static unsigned rom_capacity(void)
+{
+  struct stat info;
+  if (isextension(ZCartName, "gz") || isextension(ZCartName, "zip") ||
+      isextension(ZCartName, "1") || isextension(ZCartName, "a"))
+    return legacy_capacity;
+  if (stat_dir(ZRomPath, ZCartName, &info) || info.st_size <= 0 ||
+      info.st_size > legacy_capacity + 512)
+  {
+    fputs("Cannot size ROM file.\n", stderr);
+    exit(EXIT_FAILURE);
+  }
+  unsigned size = info.st_size;
+  if (size % 32768 == 512) size -= 512;
+  return rom_capacity_for_size(size);
+}
+
+bool os32_reserve_rom(unsigned size)
+{
+  if (size <= maxromspace) return true;
+  if (size > legacy_capacity) return false;
+
+  unsigned capacity = rom_capacity_for_size(size);
+  unsigned char *expanded = realloc(romaptr, capacity + rom_tail);
+  if (!expanded) { outofmemory(); }
+  /* The old tail is now ROM space. MirrorROM builds the new tail after patching. */
+  memset(expanded + maxromspace, 0xff, capacity + rom_tail - maxromspace);
+  memcpy(expanded + capacity, "\x58\x80\xfe", 3);
+  romaptr = romdata = headdata = expanded;
+  maxromspace = capacity;
+  if (capacity == legacy_capacity)
+    sfxramdata = setaramdata = expanded + 0x400000;
+  return true;
+}
+
+/* Chips and add-ons with fixed offsets use the upstream physical layout. */
+void os32_expand_rom(void)
+{
+  os32_reserve_rom(legacy_capacity);
+}
+#endif
+
 static void allocmem()
 {
 #ifndef __MSDOS__
@@ -275,6 +336,10 @@ static void allocmem()
 #endif
   AllocmemFail(spcBuffera,65536*4+4096);
   AllocmemFail(spritetablea,256*512+4096);
+#ifdef __OS32__
+  AllocmemFail(vbufaptr,150072);
+  AllocmemFail(ngwinptrb,260 * 256);
+#else
   AllocmemFail(vbufaptr,512*296*4+4096+512*296);
   AllocmemFail(vbufeptr,288*2*256+4096);
   AllocmemFail(ngwinptrb,256*224+4096);
@@ -282,6 +347,7 @@ static void allocmem()
   AllocmemFail(vcache2bs,65536*4*4+4096);
   AllocmemFail(vcache4bs,65536*4*2+4096);
   AllocmemFail(vcache8bs,65536*4+4096);
+#endif
 #ifdef OLD_DEBUGGER
   AllocmemFail(debugbuf,80000);
 #endif
@@ -290,6 +356,10 @@ static void allocmem()
   AllocmemFail(vcache4b,131072+256);
   AllocmemFail(vcache8b,65536+256);
 
+#ifdef __OS32__
+  maxromspace = rom_capacity();
+  AllocmemFail(romaptr, maxromspace + rom_tail);
+#else
   newgfx16b = 1;
   if ((romaptr = malloc(0x600000+32768*2+4096)))
   {
@@ -314,6 +384,8 @@ static void allocmem()
     }
   }
 
+#endif
+
   // Set up memory values
   vidbuffer = vbufaptr;
   vidbufferofsa = vbufaptr;
@@ -322,8 +394,13 @@ static void allocmem()
 
   headdata = romaptr;
   romdata = romaptr;
-  sfxramdata = romaptr+0x400000;
-  setaramdata = romaptr+0x400000;
+#ifdef __OS32__
+  if (maxromspace == legacy_capacity)
+#endif
+  {
+    sfxramdata = romaptr+0x400000;
+    setaramdata = romaptr+0x400000;
+  }
 
   // Puts this ASM after the end of the ROM:
   //         CLI
@@ -395,7 +472,13 @@ void zstart()
   asm_call(InitSPC);
 #endif
 
+#if defined(__OS32__) && defined(OS32_CAPTURE)
+  os32_probe_stamp(STARTUP_ALLOC_BEGIN);
+#endif
   allocmem();
+#if defined(__OS32__) && defined(OS32_CAPTURE)
+  os32_probe_stamp(STARTUP_ALLOC_END);
+#endif
 
   if (!(spcon = !SPCDisable)) { soundon = 0; }
   DSPDisable = !soundon;

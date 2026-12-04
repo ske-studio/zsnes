@@ -49,7 +49,11 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #define NULL_FILE "nul"
 #endif
 #ifndef _MSC_VER
+#ifdef __OS32__
+#include "zdir.h"
+#else
 #include <dirent.h>
+#endif
 #include <unistd.h>
 #endif
 #include "gblvars.h"

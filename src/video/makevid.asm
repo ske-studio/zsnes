@@ -1387,8 +1387,10 @@ NEWSYM drawline
     mov al,[bg3highst]
     mov [bg3high2],al
 .nohigh
+%ifndef __OS32__
     cmp byte[cbitmode],1
     je near drawline16b
+%endif
     mov al,[vidbright]
     cmp al,[maxbr]
     jbe .nochange

@@ -30,6 +30,10 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #include <sys/stat.h>
 #endif
 #include "zpath.h"
+#ifdef __OS32__
+extern unsigned char *romdata;
+bool os32_reserve_rom(unsigned size);
+#endif
 
 #ifndef __GNUC__
 #define strcasecmp stricmp
@@ -38,11 +42,15 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
 #define BUFFER_SIZE 2048
 
+#ifdef __OS32__
+extern unsigned int maxromspace;
+#else
 extern int maxromspace;
+extern unsigned int *romdata;
+#endif
 extern int curromspace;
 extern int NumofBytes;
 extern int NumofBanks;
-extern unsigned int *romdata;
 extern bool IPSPatched;
 extern unsigned char Header512;
 extern bool AutoPatch;
@@ -179,6 +187,32 @@ bool PatchUsingIPS(const char *ext)
     //Length is a 2 byte value (max 64KB)
     length = (IPSget() << 8) | IPSget();
 
+#ifdef __OS32__
+    bool rle = length == 0;
+    unsigned char newVal = 0;
+    if (rle)
+    {
+      length = (IPSget() << 8) | IPSget();
+      newVal = (unsigned char)IPSget();
+    }
+
+    int end = location + length;
+    if (length > 0 && end > 0 && (unsigned)end > maxromspace)
+    {
+      if (!os32_reserve_rom((unsigned)end)) { goto IPSDone; }
+      ROM = romdata;
+    }
+
+    for (int i = 0; i < length; i++, location++)
+    {
+      unsigned char value = rle ? newVal : (unsigned char)IPSget();
+      if (location >= 0)
+      {
+        ROM[location] = value;
+        if (location > last) { last = location; }
+      }
+    }
+#else
     if (length) // Not RLE
     {
       int i;
@@ -212,6 +246,7 @@ bool PatchUsingIPS(const char *ext)
         }
       }
     }
+#endif
   }
 
   //We use gotos to break out of the nested loops,
