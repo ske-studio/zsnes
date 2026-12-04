@@ -33,7 +33,13 @@
     push ebx
     xor ebx,ebx
     mov bl,dl
+%ifdef __OS32__
+    EXTSYM os32_exec_tables
+    mov edi,[os32_exec_tables]
+    mov edi,[edi+ebx*4]
+%else
     mov edi,[tableadc+ebx*4]
+%endif
     pop ebx
 %%enspc
 %endmacro

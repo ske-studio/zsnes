@@ -55,6 +55,12 @@ EXTSYM flagnz,flago,flagc,cpucycle,cycpbl,cycpblt,opcjmptab,doirqnext,dmadata
     endloop_interpreted
 %endmacro
 
+%ifdef OS32_JIT_TABLE
+%define transfer_endloop jmp os32_jit_select
+%else
+%define transfer_endloop endloop
+%endif
+
 %macro restoredl 0
    mov dword[flagnz],0
    test dl,80h
@@ -304,6 +310,10 @@ EXTSYM flagnz,flago,flagc,cpucycle,cycpbl,cycpblt,opcjmptab,doirqnext,dmadata
 %macro JumpMacro 0
     movsx eax,byte[esi]
     add esi,eax
+%ifdef OS32_JIT_TABLE
+    inc esi
+    transfer_endloop
+%endif
 .skip
     inc esi
     endloop
@@ -434,12 +444,12 @@ EXTSYM flagnz,flago,flagc,cpucycle,cycpbl,cycpblt,opcjmptab,doirqnext,dmadata
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 BRKemulmode
     mov bl,[xpb]
     mov ax,[xpc]
@@ -484,12 +494,12 @@ BRKemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro BRLMacro 0
@@ -516,12 +526,12 @@ BRKemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro CMPMacro8b 0
@@ -589,12 +599,12 @@ BRKemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 COPemulmode
     mov bl,[xpb]
     mov ax,[xpc]
@@ -639,12 +649,12 @@ COPemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro CPXMacro8b 0
@@ -701,12 +711,12 @@ COPemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 
@@ -720,7 +730,7 @@ COPemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
 ;    mov esi,[snesmap2+ebx*4]
 ;    mov [initaddrl],esi
@@ -731,18 +741,18 @@ COPemulmode
     jae .upperlower
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .upperlower
     cmp dword[memtabler8+ebx*4],regaccessbankr8
     je .dma
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .dma
     mov esi,dmadata-4300h
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro JMPMacro6C 0
@@ -756,12 +766,12 @@ COPemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro JMPMacro7C 0
@@ -777,12 +787,12 @@ COPemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro JMPMacro5C 0
@@ -796,12 +806,12 @@ COPemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro JSLMacro 0
@@ -839,12 +849,12 @@ COPemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro JSRMacro20 0
@@ -878,25 +888,25 @@ COPemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     cmp eax,4300h
     jae .upperlower
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .upperlower
     cmp dword[memtabler8+ebx*4],regaccessbankr8
     je .dma
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .dma
     mov esi,dmadata-4300h
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro JSRMacroFC 0
@@ -934,12 +944,12 @@ COPemulmode
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro LDAMacro8b 0
@@ -991,15 +1001,6 @@ COPemulmode
     flagsetnzc
 %endmacro
 
-; A repeating move returns to its own unsupported opcode. Keep the SPC,
-; fetch and cycle checks for every byte without querying the JIT.
-%macro move_endloop 0
-%ifdef OS32_JIT_TABLE
-    endloop_interpreted
-%else
-    endloop
-%endif
-%endmacro
 
 %macro MVNMacro 0
     mov ax,[esi]
@@ -1018,7 +1019,7 @@ COPemulmode
     cmp word[xa],0FFFFh
     je .endmove
     dec esi
-    move_endloop
+    endloop
 .endmove
     add esi,2
     endloop
@@ -1029,7 +1030,7 @@ COPemulmode
     cmp word[xa],0FFFFh
     je .endmove
     dec esi
-    move_endloop
+    endloop
 %endmacro
 
 %macro MVPMacro 0
@@ -1049,7 +1050,7 @@ COPemulmode
     cmp word[xa],0FFFFh
     je .endmove
     dec esi
-    move_endloop
+    endloop
 .endmove
     add esi,2
     endloop
@@ -1060,7 +1061,7 @@ COPemulmode
     cmp word[xa],0FFFFh
     je .endmove
     dec esi
-    move_endloop
+    endloop
 %endmacro
 
 %macro ORAMacro8b 0
@@ -1401,7 +1402,7 @@ COPemulmode
 .notwai
     test dl,00010000b
     jnz near .setx
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     cmp eax,4300h
@@ -1414,11 +1415,11 @@ COPemulmode
 .notwai2
     test dl,00010000b
     jnz .setx
-    endloop
+    transfer_endloop
 .setx
     mov byte[xx+1],0
     mov byte[xy+1],0
-    endloop
+    transfer_endloop
 .upperlower
     cmp dword[memtabler8+ebx*4],regaccessbankr8
     je .dma
@@ -1427,14 +1428,14 @@ COPemulmode
     add esi,eax
     test dl,00010000b
     jnz .setx
-    endloop
+    transfer_endloop
 .dma
     mov esi,dmadata-4300h
     mov [initaddrl],esi
     add esi,eax
     test dl,00010000b
     jnz .setx
-    endloop
+    transfer_endloop
 
 emulRTI
     mov cx,[xs]
@@ -1474,12 +1475,12 @@ emulRTI
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro RTLMacro 0
@@ -1529,12 +1530,12 @@ emulRTI
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro RTSMacro 0
@@ -1562,12 +1563,12 @@ emulRTI
     mov esi,[snesmmap+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 .loweraddr
     mov esi,[snesmap2+ebx*4]
     mov [initaddrl],esi
     add esi,eax
-    endloop
+    transfer_endloop
 %endmacro
 
 %macro SBCMacro8bnd 0

@@ -812,7 +812,7 @@ static bool zst_save_compressed(FILE *fp)
 }
 
 #ifdef __OS32__
-extern unsigned int tableadc[];
+extern unsigned int tableadc[], *os32_exec_tables;
 
 static void write_normal(uint8_t **unused, void *data, size_t len)
 {
@@ -1223,7 +1223,7 @@ bool zst_load(FILE *fp, size_t Compressed)
     initpitch();
   ResetOffset();
 #ifdef __OS32__
-  if (normal_io) Curtableaddr = tableadc[xp];
+  if (normal_io) Curtableaddr = os32_exec_tables[xp];
 #endif
   ResetState();
 #ifdef __OS32__

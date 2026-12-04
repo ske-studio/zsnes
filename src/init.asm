@@ -154,7 +154,9 @@ NEWSYM init
     ccallv os32_jit_start
     cmp dword[os32_jit_code],0
     je .jit_ready
+    EXTSYM os32_exec_tables,jit_tableadc
     call init_jit_table
+    mov dword[os32_exec_tables],jit_tableadc
 .jit_ready
     popad
 %endif

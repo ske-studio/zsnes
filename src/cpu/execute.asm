@@ -353,7 +353,13 @@ reexecuteb2:
 
     mov bl,dl
 
+%ifdef __OS32__
+    EXTSYM os32_exec_tables
+    mov edi,[os32_exec_tables]
+    mov edi,[edi+ebx*4]
+%else
     mov edi,[tableadc+ebx*4]
+%endif
     or byte[curexecstate],2
 
     mov ebp,[spcPCRam]
@@ -810,13 +816,28 @@ NEWSYM execloop
    mov bl,dl
    test byte[curexecstate],2
    jnz .sound
+%ifdef __OS32__
+   jmp .startagain
+.resume_line
+   test byte[curexecstate],2
+   jz .startagain
+   mov edi,[os32_exec_tables]
+   movzx eax,dl
+   mov edi,[edi+eax*4]
+%endif
 .startagain
    probe_count_opcode
    call dword near [edi+ebx*4]
 .cpuover
    jmp cpuover
 .sound
+%ifdef __OS32__
+   EXTSYM os32_exec_tables
+   mov edi,[os32_exec_tables]
+   mov edi,[edi+ebx*4]
+%else
    mov edi,[tableadc+ebx*4]
+%endif
 %ifdef OPENSPC
    pushad
    mov bl,[esi]
@@ -1153,7 +1174,11 @@ NEWSYM cpuover
     xor ebx,ebx
     mov bl,[esi]
     inc esi
+%ifdef __OS32__
+    jmp execloop.resume_line
+%else
     jmp execloop.startagain
+%endif
 
 .hdma
     call exechdma
@@ -1225,7 +1250,11 @@ NEWSYM cpuover
     xor ebx,ebx
     mov bl,[esi]
     inc esi
+%ifdef __OS32__
+    jmp execloop.resume_line
+%else
     jmp execloop.startagain
+%endif
 
 .nmi
     mov byte[irqon],80h
@@ -1563,7 +1592,11 @@ NEWSYM cpuover
     xor ecx,ecx
     mov bl,[esi]
     inc esi
+%ifdef __OS32__
+    jmp execloop.resume_line
+%else
     jmp execloop.startagain
+%endif
 
 
 .overy
@@ -1711,7 +1744,11 @@ NEWSYM cpuover
     xor ebx,ebx
     mov bl,[esi]
     inc esi
+%ifdef __OS32__
+    jmp execloop.resume_line
+%else
     jmp execloop.startagain
+%endif
 
 .virq
     test byte[curexecstate],01h
@@ -1791,7 +1828,11 @@ NEWSYM cpuover
     xor ebx,ebx
     mov bl,[esi]
     inc esi
+%ifdef __OS32__
+    jmp execloop.resume_line
+%else
     jmp execloop.startagain
+%endif
 
 .cheater
     push eax
@@ -1862,7 +1903,11 @@ NEWSYM pexecs
    xor ebx,ebx
    mov bl,[esi]
    inc esi
-   jmp execloop.startagain
+%ifdef __OS32__
+   jmp execloop.resume_line
+%else
+    jmp execloop.startagain
+%endif
 
 NEWSYM pexecs2
 .sloop

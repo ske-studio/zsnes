@@ -384,7 +384,7 @@ COp80:   ; BRA r
     movsx eax,byte[esi]
     inc esi
     add esi,eax
-    endloop
+    transfer_endloop
 COp50:   ; BVC r
     test dword[flago],0FFh
     jnz .skip
