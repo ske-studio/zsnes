@@ -3720,20 +3720,24 @@ section .bss
 alignb 4
 stereo_gain resd 4
 stereo_env resd 1
+stereo_last_gain resw 1
 section .text
-%macro CacheStereoGain 2
+%macro CacheStereoGain 2-3 0
     mov dl,[%1+ebp]
-    movsx ecx,word[VolumeConvTable+edx*2]
-    shl ecx,9
-    mov [stereo_gain+%2*4],ecx
+    movsx ebx,word[VolumeConvTable+edx*2]
+%if %3
+    mov [stereo_last_gain],bx
+%endif
+    shl ebx,9
+    mov [stereo_gain+%2*4],ebx
 %endmacro
 
 %macro AddStereoGain 3
-    mov ecx,eax
-    imul ecx,[stereo_gain+%1*4]
+    mov ebx,eax
+    imul ebx,[stereo_gain+%1*4]
     ; The high word of sample * (gain << 9) is bits 7..22 of sample * gain.
-    sar ecx,16
-    add [%2+esi*4+%3],ecx
+    sar ebx,16
+    add [%2+esi*4+%3],ebx
 %endmacro
 
 %macro MixStereoInterpolated 1 ; include echo
@@ -3743,10 +3747,10 @@ section .text
     mov [stereo_env],edx
     shl edx,8
     CacheStereoGain Voice0VolumeR,0
-    CacheStereoGain Voice0VolumeL,1
+    CacheStereoGain Voice0VolumeL,1,!%1
 %if %1
     CacheStereoGain Voice0VolumeRe,2
-    CacheStereoGain Voice0VolumeLe,3
+    CacheStereoGain Voice0VolumeLe,3,1
 %endif
 %%ready:
     movsx eax,ax
@@ -3759,6 +3763,8 @@ section .text
     mov ebx,[Voice0Freq+ebp*4]
     add [BRRPlace0+ebp*8],ebx
     add esi,2
+    ; ProcessPMod replaces CL only. Leave the last table word in CX as in 1.51.
+    mov cx,[stereo_last_gain]
 %endmacro
 %endif
 
