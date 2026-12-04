@@ -971,6 +971,9 @@ NEWSYM StartDrawNewGfx
     xor eax,eax
     add edi,16
     mov dl,[resolutn]
+%ifdef __OS32__
+    inc dl                  ; Clear row 0 and all visible rows.
+%endif
 .loopa
     mov ecx,64
     rep stosd
