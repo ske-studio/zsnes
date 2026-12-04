@@ -77,18 +77,87 @@ EXTSYM yposngom,flipyposngom,cbgval,ofsmval,ofsmvalh,bgtxadd2
     jnz near .finline
 %endmacro
 
+%macro StartTileRow 0
+%ifdef __OS32__
+    ; An unclipped row always visits 33 tiles, including priority misses.
+    mov ebx,[ng16bbgval]
+    add dword[bg1totng+ebx*4],33
+    push esi
+    push ebp
+    xor esi,esi                 ; tiles matching this priority
+    mov ebp,33                  ; positions left in the row
+%else
+    mov byte[tleftn],33
+%endif
+%endmacro
+
 SECTION .text
+
+%ifdef __OS32__
+; Compare raw pixels with zero before adding the palette. Select the old
+; destination byte only for a transparent pixel. EDI and EAX belong to
+; the tile-map walker and ESI can hold the row's running tile count.
+%macro StoreMaskedRow 0
+    movq mm2,mm0
+    pcmpeqb mm2,mm7
+    paddb mm0,mm1
+    movq mm3,mm2
+    pand mm2,[edi]
+    pandn mm3,mm0
+    por mm2,mm3
+    movq [edi],mm2
+    add edi,edx
+    add ecx,8
+    cmp ecx,esi
+%endmacro
+
+os32_masked4b:
+    push edi
+    push esi
+    lea esi,[ecx+64]
+    movd mm1,edx
+    punpckldq mm1,mm1
+    pxor mm7,mm7
+    mov edx,288
+    test byte[vrama+eax+1],80h
+    jz .checkx
+    add edi,7*288
+    neg edx
+.checkx
+    test byte[vrama+eax+1],40h
+    jnz .reverse
+.forward
+    movq mm0,[ecx]
+    StoreMaskedRow
+    jne .forward
+    jmp .done
+.reverse
+    mov ebx,[ecx+4]
+    bswap ebx
+    movd mm0,ebx
+    mov ebx,[ecx]
+    bswap ebx
+    movd mm3,ebx
+    punpckldq mm0,mm3
+    StoreMaskedRow
+    jne .reverse
+.done
+    emms
+    pop esi
+    pop edi
+    ret
+%endif
 
 NEWSYM drawtileng2b
     cmp byte[ngwinen],1
     je near drawtileng2bwin
-    mov byte[tleftn],33
+    StartTileRow
 .loop
     mov cx,[vrama+eax]
     xor ecx,[ng16bprval]
     test ecx,2000h
     jnz near .finline
-    drawtileng tltype2b, preparet2ba, cachesingle2bng,.loop,.finline,ngpalcon2b,test2ba,03h
+    drawtileng tltype2b, preparet2ba, cachesingle2bng,.loop,.finline,ngpalcon2b,test2ba,03h,1
     ret
 drawtileng2bwin:
     WinClipMacro Processwinclip2bt
@@ -116,13 +185,13 @@ Processwinclip2bt:
 NEWSYM drawtileng4b
     cmp byte[ngwinen],1
     je near drawtileng4bwin
-    mov byte[tleftn],33
+    StartTileRow
 .loop
     mov cx,[vrama+eax]
     xor ecx,[ng16bprval]
     test ecx,2000h
     jnz near .finline
-    drawtileng tltype4b, preparet4ba, cachesingle4bng,.loop,.finline,ngpalcon4b,test4ba,0Fh
+    drawtileng tltype4b, preparet4ba, cachesingle4bng,.loop,.finline,ngpalcon4b,test4ba,0Fh,1
     ret
 drawtileng4bwin:
     WinClipMacro Processwinclip4bt
@@ -149,13 +218,13 @@ Processwinclip4bt:
 NEWSYM drawtileng8b
     cmp byte[ngwinen],1
     je near drawtileng8bwin
-    mov byte[tleftn],33
+    StartTileRow
 .loop
     mov cx,[vrama+eax]
     xor ecx,[ng16bprval]
     test ecx,2000h
     jnz near .finline
-    drawtileng tltype8b, preparet8ba, cachesingle8bng,.loop,.finline,ngpalcon8b,test8ba,0FFh
+    drawtileng tltype8b, preparet8ba, cachesingle8bng,.loop,.finline,ngpalcon8b,test8ba,0FFh,1
     ret
 
 drawtileng8bwin:
@@ -327,13 +396,13 @@ Processwinclip16x168bt:
 NEWSYM drawlineng2b
     cmp byte[ngwinen],1
     je near drawlineng2bwin
-    mov byte[tleftn],33
+    StartTileRow
 .loop
     mov cx,[vrama+eax]
     xor ecx,[ng16bprval]
     test ecx,2000h
     jnz near .finline
-    drawlineng tltype2b, preparet2ba, cachesingle2bng,.loop,.finline,ngpalcon2b,test2ba,03h
+    drawlineng tltype2b, preparet2ba, cachesingle2bng,.loop,.finline,ngpalcon2b,test2ba,03h,1
     ret
 drawlineng2bwin:
     WinClipMacro Processwinclip2b
@@ -360,13 +429,13 @@ Processwinclip2b:
 NEWSYM drawlineng4b
     cmp byte[ngwinen],1
     je near drawlineng4bwin
-    mov byte[tleftn],33
+    StartTileRow
 .loop
     mov cx,[vrama+eax]
     xor ecx,[ng16bprval]
     test ecx,2000h
     jnz near .finline
-    drawlineng tltype4b, preparet4ba, cachesingle4bng,.loop,.finline,ngpalcon4b,test4ba,0Fh
+    drawlineng tltype4b, preparet4ba, cachesingle4bng,.loop,.finline,ngpalcon4b,test4ba,0Fh,1
     ret
 drawlineng4bwin:
     WinClipMacro Processwinclip4b
@@ -393,13 +462,13 @@ Processwinclip4b:
 NEWSYM drawlineng8b
     cmp byte[ngwinen],1
     je near drawlineng8bwin
-    mov byte[tleftn],33
+    StartTileRow
 .loop
     mov cx,[vrama+eax]
     xor ecx,[ng16bprval]
     test ecx,2000h
     jnz near .finline
-    drawlineng tltype8b, preparet8ba, cachesingle8bng,.loop,.finline,ngpalcon8b,test8ba,0FFh
+    drawlineng tltype8b, preparet8ba, cachesingle8bng,.loop,.finline,ngpalcon8b,test8ba,0FFh,1
     ret
 drawlineng8bwin:
     WinClipMacro Processwinclip8b

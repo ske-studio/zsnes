@@ -689,9 +689,11 @@
     test dword[vidmemch4+ecx*2],0FFFFh
 %endmacro
 
-%macro test2ba 0
+%macro test2ba 0-1 1
     and ecx,4095
+%if %1
     add edx,dword[mode0add]
+%endif
     test dword[vidmemch2+ecx],0FFh
 %endmacro
 
@@ -701,8 +703,8 @@
 %endmacro
 
 %ifdef __OS32__
-; An opaque 4bpp pixel is 1..15 and each palette byte is at most 7*16.
-%macro os32_opaque4b 3
+; 4bpp: 7*16+15; 2bpp: mode-0 layer offset + 7*4+3 <= 127.
+%macro os32_opaque_tile 3
     EXTSYM MMXSupport
     cmp byte[MMXSupport],0
     je %%scalar
@@ -721,21 +723,86 @@
 %endmacro
 %endif
 
-%macro drawtileng 8
-    ; tile value : bit 15 = flipy, bit 14 = flipx, bit 13 = priority value
-    ;              bit 10-12 = palette, 0-9=tile#
+%macro CheckTileCache 2
+    and ecx,3FFh
+%ifdef __OS32__
+    add ecx,[ngptrdat2]
+%ifidni %2,test2ba
+    test2ba 0
+%else
+    %2
+%endif
+%else
+    and edx,1Fh
+    add ecx,[ngptrdat2]
+    mov edx,[%1+edx*4]
+    %2
+%endif
+%endmacro
+
+%macro SkipTransparentTile 3
+    cmp byte[%1+ecx],2
+    je near %3
+%ifdef __OS32__
+    ; A dirty tile has now been expanded. Only visible tiles need a palette.
+    and edx,1Fh
+    mov edx,[%2+edx*4]
+%ifidni %1,tltype2b
+    add edx,[mode0add]
+%endif
+%endif
+%endmacro
+
+%macro CountDrawnTile 1
+%ifdef __OS32__
+%if %1
+    mov dl,ch
+    inc esi
+    %exitmacro
+%endif
+%endif
     mov ebx,[ng16bbgval]
     mov dl,ch
     inc dword[bg1drwng+ebx*4]
-    and ecx,3FFh
-    and edx,1Fh
-    add ecx,[ngptrdat2]
-    mov edx,[%6+edx*4]
-    %7
+%endmacro
+
+%macro EndTileRow 2
+%ifdef __OS32__
+%if %1
+    dec ebp
+    jnz near %2
+    mov ebx,[ng16bbgval]
+    add [bg1drwng+ebx*4],esi
+    mov byte[tleftn],0
+    pop ebp
+    pop esi
+    %exitmacro
+%endif
+%endif
+    dec byte[tleftn]
+    jnz near %2
+%endmacro
+
+%macro AdvanceTile 1
+%ifdef __OS32__
+%if %1
+    add ax,2                    ; StartTileRow already counted this tile
+    %exitmacro
+%endif
+%endif
+    mov ebx,[ng16bbgval]
+    add ax,2
+    inc dword[bg1totng+ebx*4]
+%endmacro
+
+%macro drawtileng 8-9 0
+    ; tile value : bit 15 = flipy, bit 14 = flipx, bit 13 = priority value
+    ;              bit 10-12 = palette, 0-9=tile#
+    CountDrawnTile %9
+    CheckTileCache %6,%7
     jnz near %%docache
 %%returnfromcache
-    cmp byte[%1+ecx],2
-    je near %5
+    SkipTransparentTile %1,%6,%5
     cmp byte[%1+ecx],0
     je near %%parttile
     %2
@@ -745,8 +812,8 @@
     test dword[vrama+eax],4000h
     jnz near %%flipxfull
 %ifdef __OS32__
-%ifidni %1,tltype4b
-    os32_opaque4b 0,1,%5
+%ifnidni %1,tltype8b
+    os32_opaque_tile 0,1,%5
 %endif
 %endif
     mov ebx,[ecx]
@@ -868,8 +935,8 @@
     test word[vrama+eax],4000h
     jnz near %%flipxyfull
 %ifdef __OS32__
-%ifidni %1,tltype4b
-    os32_opaque4b 7,-1,%5
+%ifnidni %1,tltype8b
+    os32_opaque_tile 7,-1,%5
 %endif
 %endif
     mov ebx,[ecx]
@@ -989,6 +1056,15 @@
     jmp %5
 %%parttile
     %2
+%ifdef __OS32__
+%ifidni %1,tltype4b
+    cmp byte[MMXSupport],0
+    je %%scalarpart
+    call os32_masked4b
+    jmp %5
+%%scalarpart
+%endif
+%endif
     ; start drawing from ecx to edi
     test word[vrama+eax],8000h
     jnz near %%flipypart
@@ -1200,15 +1276,12 @@
     jnz %%nextbfm
     add edi,288
 %5
-    mov ebx,[ng16bbgval]
-    add ax,2
-    inc dword[bg1totng+ebx*4]
+    AdvanceTile %9
     add edi,8
     test eax,03Fh
     jz %%tileadd
 %%next
-    dec byte[tleftn]
-    jnz near %4
+    EndTileRow %9,%4
     pop ebx
     ret
 %%docache
@@ -2023,21 +2096,14 @@
     ret
 %endmacro
 
-%macro drawlineng 8
+%macro drawlineng 8-9 0
     ; tile value : bit 15 = flipy, bit 14 = flipx, bit 13 = priority value
     ;              bit 10-12 = palette, 0-9=tile#
-    mov ebx,[ng16bbgval]
-    mov dl,ch
-    inc dword[bg1drwng+ebx*4]
-    and ecx,3FFh
-    and edx,1Fh
-    add ecx,[ngptrdat2]
-    mov edx,[%6+edx*4]
-    %7
+    CountDrawnTile %9
+    CheckTileCache %6,%7
     jnz near %%docache
 %%returnfromcache
-    cmp byte[%1+ecx],2
-    je near %5
+    SkipTransparentTile %1,%6,%5
     cmp byte[%1+ecx],0
     je near %%parttile
     %2
@@ -2274,15 +2340,12 @@
     mov [edi],bh
 %%drawd2fm
 %5
-    mov ebx,[ng16bbgval]
-    add ax,2
-    inc dword[bg1totng+ebx*4]
+    AdvanceTile %9
     add edi,8
     test eax,03Fh
     jz %%tileadd
 %%next
-    dec byte[tleftn]
-    jnz near %4
+    EndTileRow %9,%4
     pop ebx
     cmp byte[curmosaicsz],1
     jne near domosaicng

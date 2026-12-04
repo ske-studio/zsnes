@@ -1820,11 +1820,34 @@ SECTION .bss
 .cpri     resd 1
 SECTION .text
 
+%ifdef __OS32__
+; A list accepts slots 0..45. Skip all eight probes only when every
+; count is already 46. A tile wrapping at Y=255 uses the byte loop.
+%macro SkipFullSpriteLines 1
+    movzx ebx,dl
+%ifidni %1,.nextb
+    ; Above curypos the 1.51 Y-flip loop switches to the +8 ESI step.
+    cmp bx,[curypos]
+    jb %%check_rows
+%endif
+    cmp bl,248
+    ja %%check_rows
+    cmp dword[sprlefttot+ebx],2E2E2E2Eh
+    jne %%check_rows
+    cmp dword[sprlefttot+ebx+4],2E2E2E2Eh
+    je %1
+%%check_rows
+%endmacro
+%endif
+
 .reprocesssprite
     cmp cx,-8
     jle near .next
     cmp cx,256
     jge .next
+%ifdef __OS32__
+    SkipFullSpriteLines .next
+%endif
     add cx,8
 .reprocessspriteb
     cmp dl,[resolutn]
@@ -1841,6 +1864,13 @@ SECTION .text
     mov edi,[.cpri]
     mov byte[sprleftpr+ebx*4+edi],1
     shl ebx,9
+%ifdef __OS32__
+    lea ebx,[ebx+eax*8]
+    mov [ebp+ebx],cx
+    mov [ebp+ebx+2],esi
+    mov ax,[.rowattrs]
+    mov [ebp+ebx+6],ax
+%else
     shl eax,3
     add ebx,eax
     mov [ebp+ebx],cx
@@ -1850,6 +1880,7 @@ SECTION .text
     or al,[.cpri]
     mov [ebp+ebx+6],dh
     mov [ebp+ebx+7],al
+%endif
 .overflow
     inc dl
     add esi,8
@@ -1867,6 +1898,9 @@ SECTION .text
     jle near .nextb
     cmp cx,256
     jge .nextb
+%ifdef __OS32__
+    SkipFullSpriteLines .nextb
+%endif
     add cx,8
 .reprocessspriteflipyb
     cmp dl,[resolutn]
@@ -1883,6 +1917,13 @@ SECTION .text
     mov edi,[.cpri]
     mov byte[sprleftpr+ebx*4+edi],1
     shl ebx,9
+%ifdef __OS32__
+    lea ebx,[ebx+eax*8]
+    mov [ebp+ebx],cx
+    mov [ebp+ebx+2],esi
+    mov ax,[.rowattrs]
+    mov [ebp+ebx+6],ax
+%else
     shl eax,3
     add ebx,eax
     mov [ebp+ebx],cx
@@ -1892,6 +1933,7 @@ SECTION .text
     or al,[.cpri]
     mov [ebp+ebx+6],dh
     mov [ebp+ebx+7],al
+%endif
 .overflow2
     inc dl
     sub esi,8
@@ -1905,13 +1947,33 @@ SECTION .text
     ret
 
 section .bss
+%ifdef __OS32__
+.rowattrs resw 1
+%else
 .statusbit resb 1
+%endif
 section .text
+
+%macro SaveSpriteAttributes 0
+%ifdef __OS32__
+    ; The palette and flags are the same for every row of this object.
+    mov al,dh
+    shl al,4
+    and al,70h
+    or al,80h
+    mov ah,dh
+    and ah,0F8h
+    or ah,[.cpri]
+    mov [.rowattrs],ax
+%else
+    mov [.statusbit],dh
+%endif
+%endmacro
 
 .process8x8sprite:
     test dh,40h
     jnz .8x8flipy
-    mov [.statusbit],dh
+    SaveSpriteAttributes
     and dh,07h
     mov byte[.numleft2do],8
     shl dh,4
@@ -1919,7 +1981,7 @@ section .text
     call .reprocesssprite
     jmp .returnfromptr
 .8x8flipy
-    mov [.statusbit],dh
+    SaveSpriteAttributes
     and dh,07h
     mov byte[.numleft2do],8
     shl dh,4
@@ -1933,7 +1995,7 @@ section .bss
 section .text
 
 .process16x16sprite:
-    mov [.statusbit],dh
+    SaveSpriteAttributes
     test dh,20h
     jnz near .16x16flipx
     test dh,40h
@@ -2035,7 +2097,7 @@ section .text
 ;*******************************************************
 
 .process32x32sprite:
-    mov [.statusbit],dh
+    SaveSpriteAttributes
     test dh,20h
     jnz near .32x32flipx
     test dh,40h
@@ -2108,12 +2170,12 @@ section .text
 ;*******************************************************
 
 .process64x64sprite:
-    mov [.statusbit],dh
+    SaveSpriteAttributes
     test dh,20h
     jnz near .64x64flipx
     test dh,40h
     jnz near .64x64flipy
-    mov [.statusbit],dh
+    SaveSpriteAttributes
     and dh,07h
     mov byte[.numleft2do],8
     shl dh,4
