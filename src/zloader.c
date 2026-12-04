@@ -19,6 +19,9 @@ along with this program; if not, write to the Free Software
 Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 */
 
+#ifdef __OS32__
+#include "sound.h"
+#endif
 #ifdef __UNIXSDL__
 #include "gblhdr.h"
 #ifdef __LIBAO__
@@ -961,6 +964,9 @@ void zmain(int zargc, char *zargv[])
     atexit(ao_shutdown);
     #endif
     handle_params(zargc, zargv);
+#ifdef __OS32__
+    os32_sound_rate = os32_requested_rate();
+#endif
 
     atexit(ZCleanup);
 #ifdef __OS32__

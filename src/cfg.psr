@@ -460,7 +460,11 @@ Force8b db 0
 @ Forcing 8-bit sound will limit the max sampling rate while using Stereo sound
 @ to 22KHz
 #endif
+#ifdef __OS32__
+SoundQuality dd 3
+#else
 SoundQuality dd 5
+#endif
 
 @
 @ Sound Volume Level [0..100]
