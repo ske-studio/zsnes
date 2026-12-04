@@ -812,9 +812,17 @@ static bool zst_save_compressed(FILE *fp)
 }
 
 #ifdef __OS32__
+extern unsigned int tableadc[];
+
 static void write_normal(uint8_t **unused, void *data, size_t len)
 {
-  state_write(normal_io, data, len);
+  /* Both sets of eight normal tables have the same A..H layout. Keep
+     the original interpreter offset in ZSS2 even when JIT is enabled. */
+  if (data == &Curtableaddr) {
+    extern unsigned int tableA[], tableAc[];
+    uint32_t offset = (uintptr_t)tableAc - (uintptr_t)tableA + tableadc[xp] - tableadc[0];
+    state_write(normal_io, (const unsigned char *)&offset, sizeof(offset));
+  } else state_write(normal_io, data, len);
 }
 
 static void verify_normal(uint8_t **unused, void *data, size_t len)
@@ -1208,6 +1216,9 @@ bool zst_load(FILE *fp, size_t Compressed)
 #endif
     initpitch();
   ResetOffset();
+#ifdef __OS32__
+  if (normal_io) Curtableaddr = tableadc[xp];
+#endif
   ResetState();
 #ifdef __OS32__
   if (normal_io) { asm_call(dosmakepal); }

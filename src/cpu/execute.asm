@@ -1678,7 +1678,7 @@ NEWSYM cpuover
     xor ecx,ecx
     xor edx,edx
     mov bl,[xpb]
-    mov ax,[xpc]
+    movzx eax,word[xpc]
     test ax,8000h
     jz .frame_loweraddr
     mov esi,[snesmmap+ebx*4]
