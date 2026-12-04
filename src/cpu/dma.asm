@@ -151,6 +151,52 @@ NEWSYM transdma
     mov [.readaddr],ebx
     movzx ebx,byte[.curbank]
     mov [.cebx],ebx
+%ifdef __OS32__
+    ; Only pure WRAM reads preserve EDI and cannot observe the dirty flags.
+    EXTSYM wramaccessbankr8,eramaccessbankr8
+    EXTSYM reg2118,reg2119inc,reg2118inc8,reg2119inc8inc
+    EXTSYM reg2118pair,reg2118pairmap,reg2119pair
+    cmp edx,2
+    jb .againloop
+    cmp dword[.readaddr],wramaccessbankr8
+    je .checkports
+    cmp dword[.readaddr],eramaccessbankr8
+    jne .againloop
+.checkports
+    mov edi,[.regptra]
+    cmp edi,[.regptrc]
+    jne .againloop
+    mov ebx,[.regptrb]
+    cmp ebx,[.regptrd]
+    jne .againloop
+    cmp edi,reg2118inc8
+    jne .checklinear
+    cmp ebx,reg2119inc8inc
+    jne .againloop
+    mov edi,reg2118pairmap
+    jmp .startpairs
+.checklinear
+    cmp edi,reg2118
+    jne .againloop
+    cmp ebx,reg2119inc
+    jne .againloop
+    mov edi,reg2118pair
+.startpairs
+    mov [.pairlow],edi
+.pairloop
+    call dword near [.readaddr]
+    add cx,[.addrincr]
+    call dword near [.pairlow]
+    call dword near [.readaddr]
+    add cx,[.addrincr]
+    call reg2119pair
+    sub edx,2
+    cmp edx,2
+    jae .pairloop
+    test edx,edx
+    jz .findma
+    jmp .deccheckloop
+%endif
 .againloop
     cmp edx,4
     jbe .deccheckloop
@@ -216,6 +262,9 @@ ALIGN32
 .regptrd   dd 0
 .readaddr  dd 0
 .cebx      dd 0
+%ifdef __OS32__
+.pairlow   dd 0
+%endif
 section .text
 
 NEWSYM transdmappu2cpu
