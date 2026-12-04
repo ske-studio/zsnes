@@ -72,6 +72,20 @@ section .note.GNU-stack noalloc noexec nowrite progbits
 %endif
 
 %macro probe_count_opcode 0
+%ifdef __OS32__
+%ifdef OS32_JIT_CENSUS
+    EXTSYM os32_jit_interpreted
+    pushfd
+    push eax
+    movzx eax,dl
+    and eax,30h
+    shl eax,4
+    add eax,ebx
+    inc dword[os32_jit_interpreted+eax*4]
+    pop eax
+    popfd
+%endif
+%endif
 %ifdef OS32_CAPTURE
     EXTSYM os32_probe_opcode_active,os32_probe_opcodes
     pushfd
