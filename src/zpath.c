@@ -47,6 +47,9 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #endif
 #include "zpath.h"
 #include "cfg.h"
+#if defined(__OS32__) && defined(OS32_PROBE)
+#include "input.h"
+#endif
 
 #ifdef __WIN32__
 #define mkdir_p(path) mkdir(path)
@@ -848,6 +851,11 @@ char *realpath_tilde(const char *path, char *resolved_path)
 
 void psr_cfg_run(unsigned char (*psr_func)(const char *), const char *dir, const char *fname)
 {
+#if defined(__OS32__) && defined(OS32_PROBE)
+  // Observation settings and input mappings are for this run only.
+  if (psr_func == write_cfg_vars || psr_func == write_input_vars)
+    return;
+#endif
   char *path = strdupcat(dir, fname);
   if (path)
   {
