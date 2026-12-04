@@ -1007,6 +1007,41 @@ NEWSYM reg2119inc8inc
     add [vramaddr],bx
     ret
 
+%ifdef __OS32__
+; DMA pairs retain the byte offset in EDI between the two WRAM reads.
+NEWSYM reg2118pair
+    mov edi,[vramaddr]
+    jmp reg2118pairmap.store
+NEWSYM reg2118pairmap
+    push ecx
+    mov edi,[vramaddr]
+    movzx ebx,byte[vramincby8left]
+    and edi,ebx
+    shl edi,3
+    mov ebx,[vramaddr]
+    and bx,[vramincby8var]
+    mov cl,[vramincby8totl]
+    shr ebx,cl
+    add edi,ebx
+    mov ebx,[vramaddr]
+    and bx,[vramincby8ptri]
+    add edi,ebx
+    pop ecx
+.store
+    mov [vrama+edi],al
+    mov ebx,edi
+    shr ebx,4
+    mov byte[vidmemch2+ebx],1
+    mov byte[vidmemch4+ebx],1
+    mov byte[vidmemch8+ebx],1
+    ret
+NEWSYM reg2119pair
+    mov [vrama+edi+1],al
+    mov ebx,[addrincr]
+    add [vramaddr],bx
+    ret
+%endif
+
 ; MODE7 settings register
 reg211Aw:
     mov [mode7set],al

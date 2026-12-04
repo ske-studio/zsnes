@@ -157,6 +157,8 @@ NEWSYM inittable
     mov dword[mosjmptab16bntms+56],mosdraw1616bntms
 %endif
     ; set ngpalcon4b
+    ; OS32: os32_opaque4b in video/newgfx.mac adds these bytes with paddb;
+    ; it relies on every byte being 112 or less (no carry with pixels 1-15).
     mov ecx,20h
     xor eax,eax
 .loopng

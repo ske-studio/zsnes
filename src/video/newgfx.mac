@@ -700,6 +700,27 @@
     test dword[vidmemch8+ecx*4],0FFFFFFFFh
 %endmacro
 
+%ifdef __OS32__
+; An opaque 4bpp pixel is 1..15 and each palette byte is at most 7*16.
+%macro os32_opaque4b 3
+    EXTSYM MMXSupport
+    cmp byte[MMXSupport],0
+    je %%scalar
+    movd mm1,edx
+    punpckldq mm1,mm1
+%assign %%row 0
+%rep 8
+    movq mm0,[ecx+%%row*8]
+    paddb mm0,mm1
+    movq [edi+288*(%1+%2*%%row)],mm0
+%assign %%row %%row+1
+%endrep
+    emms
+    jmp %3
+%%scalar
+%endmacro
+%endif
+
 %macro drawtileng 8
     ; tile value : bit 15 = flipy, bit 14 = flipx, bit 13 = priority value
     ;              bit 10-12 = palette, 0-9=tile#
@@ -723,6 +744,11 @@
     jnz near %%flipyfull
     test dword[vrama+eax],4000h
     jnz near %%flipxfull
+%ifdef __OS32__
+%ifidni %1,tltype4b
+    os32_opaque4b 0,1,%5
+%endif
+%endif
     mov ebx,[ecx]
     add ebx,edx
     mov [edi],ebx
@@ -841,6 +867,11 @@
 %%flipyfull
     test word[vrama+eax],4000h
     jnz near %%flipxyfull
+%ifdef __OS32__
+%ifidni %1,tltype4b
+    os32_opaque4b 7,-1,%5
+%endif
+%endif
     mov ebx,[ecx]
     add ebx,edx
     mov [edi+288*7],ebx

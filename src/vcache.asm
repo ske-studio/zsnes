@@ -3791,6 +3791,19 @@ NEWSYM cachesingle4bng
 %%nozeroed
 %endmacro
 
+%ifdef __OS32__
+section .rodata align=4
+; Each plane byte expands MSB-first to eight one-bit pixels.
+os32_plane2b:
+%assign bits 0
+%rep 256
+    db (bits>>7)&1,(bits>>6)&1,(bits>>5)&1,(bits>>4)&1
+    db (bits>>3)&1,(bits>>2)&1,(bits>>1)&1,bits&1
+%assign bits bits+1
+%endrep
+section .text
+%endif
+
 NEWSYM cachesingle2bng
     mov byte[vidmemch2+ecx],0
     mov byte[tiletypec],3
@@ -3805,7 +3818,26 @@ NEWSYM cachesingle2bng
     add edi,[vcache2b]
     add ecx,[vram]
     mov byte[scacheloop],8
+%ifdef __OS32__
+    mov edx,0FF00h      ; DL accumulates any set pixel, DH all set pixels
+    push esi
+%endif
 .nextline
+%ifdef __OS32__
+    movzx eax,byte[ecx]
+    movzx ebx,byte[ecx+1]
+    mov esi,[os32_plane2b+ebx*8]
+    lea esi,[esi*2]
+    or esi,[os32_plane2b+eax*8]
+    mov [edi],esi
+    mov esi,[os32_plane2b+ebx*8+4]
+    lea esi,[esi*2]
+    or esi,[os32_plane2b+eax*8+4]
+    mov [edi+4],esi
+    or al,bl
+    or dl,al
+    and dh,al
+%else
     mov bx,[ecx]
     processcache2b3 0
     processcache2b3 1
@@ -3815,10 +3847,21 @@ NEWSYM cachesingle2bng
     processcache2b3 5
     processcache2b3 6
     processcache2b3 7
+%endif
     add ecx,2
     add edi,8
     dec byte[scacheloop]
     jnz near .nextline
+%ifdef __OS32__
+    pop esi
+    test dl,dl
+    setz al              ; entirely transparent = 2
+    add al,al
+    cmp dh,0FFh
+    sete dl              ; entirely opaque = 1, mixed = 0
+    or al,dl
+    mov [tiletypec],al
+%endif
     pop edx
     pop ebx
     pop ecx
