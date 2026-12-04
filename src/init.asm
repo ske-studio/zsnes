@@ -120,6 +120,13 @@ NEWSYM init
     popad
     call inittable
     call inittablec
+%ifdef __OS32__
+    EXTSYM os32_jit_code,init_jit_table
+    cmp dword[os32_jit_code],0
+    je .jit_ready
+    call init_jit_table
+.jit_ready
+%endif
     call SA1inittable
     ; SPC Init
     pushad

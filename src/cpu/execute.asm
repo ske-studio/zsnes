@@ -308,6 +308,10 @@ NEWSYM reexecute
     dec ecx
     jnz .loopa
 reexecuteb2:
+%ifdef __OS32__
+    EXTSYM os32_jit_reset
+    ccallv os32_jit_reset
+%endif
     cmp byte[NoSoundReinit],1
     je .skippregame
     call SetupPreGame
@@ -1571,6 +1575,8 @@ NEWSYM cpuover
     profile_hook os32_profile_end
 %ifdef OS32_PROBE
 %ifdef OS32_CAPTURE
+    EXTSYM os32_probe_cpu_snapshot
+    call os32_probe_cpu_snapshot
     ccallv os32_probe_frame, [wramdata]
 %elifdef OS32_PERF
     ccallv os32_perf_frame

@@ -2184,6 +2184,10 @@ void SetupROM()
   os32_probe_stamp(STARTUP_SETUP_ROM_BEGIN);
 #endif
   CheckROMType();
+#ifdef __OS32__
+  extern void os32_jit_reset(void);
+  os32_jit_reset();
+#endif
   SetIRQVectors();
 
   #ifdef __MSDOS__

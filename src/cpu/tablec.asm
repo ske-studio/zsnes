@@ -21,12 +21,41 @@
 
 %include "macros.mac"
 
+%ifdef OS32_JIT_TABLE
+%define inittablec init_jit_table
+section .bss
+%define tableAc jit_tableA
+jit_tableA: resd 256
+%define tableBc jit_tableB
+jit_tableB: resd 256
+%define tableCc jit_tableC
+jit_tableC: resd 256
+%define tableDc jit_tableD
+jit_tableD: resd 256
+%define tableEc jit_tableE
+jit_tableE: resd 256
+%define tableFc jit_tableF
+jit_tableF: resd 256
+%define tableGc jit_tableG
+jit_tableG: resd 256
+%define tableHc jit_tableH
+jit_tableH: resd 256
+%else
 EXTSYM tableAc,tableBc,tableCc,tableDc,tableEc
-EXTSYM tableFc,tableGc,tableHc,tableadc
+EXTSYM tableFc,tableGc,tableHc
+%endif
+EXTSYM tableadc
 
 %include "cpu/65816dc.inc"
 %include "cpu/address.inc"
 %include "cpu/addrni.inc"
+%ifdef OS32_JIT_TABLE
+EXTSYM os32_jit_dispatch
+%unmacro endloop 0
+%macro endloop 0
+    jmp os32_jit_dispatch
+%endmacro
+%endif
 %include "cpu/e65816c.inc"
 
 ; global variables

@@ -158,6 +158,11 @@ extern unsigned char *SPC7110PackPtr;
 
 static void copy_state_data(unsigned char *buffer, void (*copy_func)(unsigned char **, void *, size_t), enum copy_state_method method)
 {
+#ifdef __OS32__
+  extern void os32_jit_reset(void);
+  if (method == csm_load_rewind || method == csm_load_zst_new || method == csm_load_zst_old)
+    os32_jit_reset();
+#endif
   copy_snes_data(&buffer, copy_func);
 
   //WRAM (128k), VRAM (64k)
