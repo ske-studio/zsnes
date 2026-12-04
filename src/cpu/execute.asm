@@ -773,8 +773,6 @@ ALIGN16
 
 %macro FlipCheck 0
 %ifdef __OS32__
-   EXTSYM os32_flip_check
-   ccallv os32_flip_check
 %elifdef __MSDOS__
    cmp byte[FlipWait],0
    je %%noflip
@@ -1662,6 +1660,7 @@ NEWSYM cpuover
     je .state_done
     mov byte[os32_state_resume],0
     call UpdateDPage
+    call SA1UpdateDPage
     cmp byte[SFXEnable],0
     je .restore_pc
     call UpdateSFX

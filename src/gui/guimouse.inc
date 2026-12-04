@@ -1293,6 +1293,7 @@ GUIWinClicked:
 
 %macro DOSClearScreenMouse 0
   call DOSClearScreen
+%ifndef __OS32__
   push eax
   push ecx
   mov eax,[vidbufferofsb]
@@ -1304,6 +1305,7 @@ GUIWinClicked:
   jnz %%loop
   pop ecx
   pop eax
+%endif
   ret
 %endmacro
 %endif
@@ -1329,6 +1331,7 @@ GUIWinClicked:
   jmp %%clear
 %%set
   mov %3,%4
+%ifndef __OS32__
   push eax
   push ecx
   mov eax,[vidbufferofsb]
@@ -1340,6 +1343,7 @@ GUIWinClicked:
   jnz %%loop
   pop ecx
   pop eax
+%endif
 %%clear
   ret
 %%noclick

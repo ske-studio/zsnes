@@ -284,14 +284,14 @@ GUIHLine:
 %macro GUIPal 4
   mov dx,03C8h
   mov al,%1
-  out dx,al
+  palette_out
   inc dx
   mov al,%2
-  out dx,al
+  palette_out
   mov al,%3
-  out dx,al
+  palette_out
   mov al,%4
-  out dx,al
+  palette_out
 %endmacro
 
 GUIDrawShadow:
