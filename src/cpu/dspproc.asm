@@ -1812,6 +1812,96 @@ section .bss
 NEWSYM curvoice, resd 1
 section .text
 
+%ifdef __OS32__
+section .rodata
+align 4
+; Signed half-delta for each BRR range and nibble, including invalid ranges.
+brr_delta:
+%assign range 0
+%rep 16
+    %assign nibble 0
+    %rep 16
+        %assign value ((nibble ^ 8) - 8)
+        %if range > 12
+            dw value & ~0x7ff
+        %else
+            dw ((value << range) >> 1) & 0xffff
+        %endif
+        %assign nibble nibble+1
+    %endrep
+    %assign range range+1
+%endrep
+
+section .text
+; EDX/EBP hold the two prediction samples. Swap their roles each nibble.
+%macro BrrNibble 5 ; filter, high nibble, newer, older, older low word
+    movzx eax,byte[esi]
+%if %2
+    shr eax,4
+%else
+    and eax,15
+%endif
+    movsx eax,word[ebx+eax*2]
+%if %1 == 1
+    mov ecx,%3
+    sar ecx,1
+    add eax,ecx
+    mov ecx,%3
+    neg ecx
+    sar ecx,5
+    add eax,ecx
+%elif %1 >= 2
+    add eax,%3
+    %if %1 == 2
+        mov ecx,%3
+        sar ecx,1
+        add ecx,%3
+        neg ecx
+        sar ecx,5
+    %else
+        lea ecx,[%3+%3*2]
+        lea ecx,[%3+ecx*4]
+        neg ecx
+        sar ecx,7
+    %endif
+    add eax,ecx
+    mov ecx,%4
+    sar ecx,1
+    sub eax,ecx
+    %if %1 == 2
+        sar %4,5
+    %else
+        add %4,ecx
+        sar %4,4
+    %endif
+    add eax,%4
+%endif
+%if %1
+    ; The two clipped endpoints double and wrap to 0 and -2.
+    cmp eax,-32768
+    jl %%low
+    cmp eax,32767
+    jg %%high
+%endif
+    add eax,eax
+    movsx %4,ax
+%if %1
+    jmp %%store
+%%low:
+    xor %4,%4
+    jmp %%store
+%%high:
+    mov %4,-2
+%%store:
+%endif
+%if %2
+    mov [edi],%5
+%else
+    mov [edi+2],%5
+%endif
+%endmacro
+%endif
+
 BRRDecode:
     mov [curvoice],ecx
     mov byte[lastbl],0
@@ -1826,6 +1916,14 @@ BRRDecode:
     jz .nolast
     mov byte[loopbl],1
 .nolast
+%ifdef __OS32__
+    lea ecx,[esi+9]
+    mov edx,[prev0]
+    mov ebp,[prev1]
+    call .decode
+    mov [prev0],edx
+    mov [prev1],ebp
+%else
     mov cl,al
     and al,0Ch
     inc esi
@@ -1849,6 +1947,7 @@ BRRDecode:
     dec byte[sampleleft]
     jnz .nextsample
 
+%endif
     cmp dword[DSPInterpolate],0
     jnz .BRR_decode_ahead
 
@@ -1875,6 +1974,14 @@ BRRDecode:
     add esi,SPCRAM
 
 .dlpf_fill
+%ifdef __OS32__
+    push edi
+    mov edi,BRRreadahead
+    lea ecx,[esi+3]
+    movzx eax,byte[esi]
+    call .decode
+    pop edi
+%else
     push dword[prev0]
     push dword[prev1]
 
@@ -1901,6 +2008,7 @@ BRRDecode:
 
     pop dword[prev1]
     pop dword[prev0]
+%endif
     pop esi
     jmp .no_dlpf
 
@@ -1920,6 +2028,34 @@ BRRDecode:
 
 .dlpf
     ProcessDynamicLowPass
+
+%ifdef __OS32__
+; ESI points at the header, ECX is the input end (8 or 2 data bytes).
+.decode:
+    push ecx
+    mov ebx,eax
+    shr ebx,4
+    shl ebx,5
+    add ebx,brr_delta
+    inc esi
+    and eax,12
+    jmp [.filters+eax]
+align 4
+.filters: dd .filter0,.filter1,.filter2,.filter3
+%assign filter 0
+%rep 4
+.filter%[filter]:
+    BrrNibble filter,1,edx,ebp,bp
+    BrrNibble filter,0,ebp,edx,dx
+    add edi,4
+    inc esi
+    cmp esi,[esp]
+    jne .filter%[filter]
+    pop ecx
+    ret
+%assign filter filter+1
+%endrep
+%endif
 
 section .data
 ALIGN32
@@ -3579,6 +3715,53 @@ NEWSYM EchoMonoInterpolated
     add [EchoBuffer+esi*2-4],eax
     ret
 
+%ifdef __OS32__
+section .bss
+alignb 4
+stereo_gain resd 4
+stereo_env resd 1
+section .text
+%macro CacheStereoGain 2
+    mov dl,[%1+ebp]
+    movsx ecx,word[VolumeConvTable+edx*2]
+    shl ecx,9
+    mov [stereo_gain+%2*4],ecx
+%endmacro
+
+%macro AddStereoGain 3
+    mov ecx,eax
+    imul ecx,[stereo_gain+%1*4]
+    ; The high word of sample * (gain << 9) is bits 7..22 of sample * gain.
+    sar ecx,16
+    add [%2+esi*4+%3],ecx
+%endmacro
+
+%macro MixStereoInterpolated 1 ; include echo
+    movzx edx,byte[Voice0EnvInc+ebp*4+2]
+    cmp edx,[stereo_env]
+    je %%ready
+    mov [stereo_env],edx
+    shl edx,8
+    CacheStereoGain Voice0VolumeR,0
+    CacheStereoGain Voice0VolumeL,1
+%if %1
+    CacheStereoGain Voice0VolumeRe,2
+    CacheStereoGain Voice0VolumeLe,3
+%endif
+%%ready:
+    movsx eax,ax
+    AddStereoGain 0,DSPBuffer,0
+    AddStereoGain 1,DSPBuffer,4
+%if %1
+    AddStereoGain 2,EchoBuffer,0
+    AddStereoGain 3,EchoBuffer,4
+%endif
+    mov ebx,[Voice0Freq+ebp*4]
+    add [BRRPlace0+ebp*8],ebx
+    add esi,2
+%endmacro
+%endif
+
 ALIGN16
 NEWSYM NonEchoStereoInterpolated
 %ifdef __MSDOS__
@@ -3603,6 +3786,9 @@ NEWSYM NonEchoStereoInterpolated
 .NotNoise1b
     call [DSPInterpolate]; %1
 .AfterNoise1b
+%ifdef __OS32__
+    MixStereoInterpolated 0
+%else
 %ifdef __MSDOS__
     movzx edx,byte[ds:Voice0VolumeR+ebp]
     mov dh,[ds:Voice0EnvInc+ebp*4+2]
@@ -3643,6 +3829,7 @@ NEWSYM NonEchoStereoInterpolated
 %else
     add [BRRPlace0+ebp*8],ebx
 %endif
+%endif
     ret
 
 ALIGN16
@@ -3670,6 +3857,9 @@ NEWSYM EchoStereoInterpolated
 ;    mov ax,[edi+edx*2]
     call [DSPInterpolate] ;%1
 .AfterNoise1b
+%ifdef __OS32__
+    MixStereoInterpolated 1
+%else
 %ifdef __MSDOS__
     movzx edx,byte[ds:Voice0VolumeR+ebp]
     mov dh,[ds:Voice0EnvInc+ebp*4+2]
@@ -3745,6 +3935,7 @@ NEWSYM EchoStereoInterpolated
     add [ds:BRRPlace0+ebp*8],ebx
 %else
     add [BRRPlace0+ebp*8],ebx
+%endif
 %endif
     ret
 
@@ -4372,6 +4563,10 @@ call VoiceStarter
     xor esi,esi
 %%SkipProcess2
 
+%ifdef __OS32__
+    ; The voice (or a restarted sample) is about to get new channel volumes.
+    mov dword[stereo_env],-1
+%endif
     movzx eax,byte[DSPMem+00h+%1*10h]
     movzx ebx,byte[DSPMem+01h+%1*10h]
     mov al,[VolumeTableD+eax]
