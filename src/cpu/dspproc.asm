@@ -1488,7 +1488,17 @@ NEWSYM InitSPC
 
 SECTION .bss
 
+%ifdef __OS32__
+; Align the 16 decoded samples (starting at word 3) for dword copies.
+alignb 8
+resw 1
+%define PSAMPLE_VOICE_SHIFT 6
+%define PSAMPLE_STRIDE (1 << PSAMPLE_VOICE_SHIFT)
+PSampleBuf resb PSAMPLE_STRIDE*8
+alignb 8
+%else
 PSampleBuf resd 24*8
+%endif
 
 NEWSYM LPFsample1, resd 1
 NEWSYM LPFsample2, resd 1
@@ -1834,8 +1844,8 @@ brr_delta:
 
 section .text
 ; EDX/EBP hold the two prediction samples. Swap their roles each nibble.
-%macro BrrNibble 5 ; filter, high nibble, newer, older, older low word
-    movzx eax,byte[esi]
+%macro BrrNibble 6 ; filter, high nibble, newer, older, older low word, byte offset
+    movzx eax,byte[esi+%6]
 %if %2
     shr eax,4
 %else
@@ -1877,27 +1887,22 @@ section .text
     add eax,%4
 %endif
 %if %1
-    ; The two clipped endpoints double and wrap to 0 and -2.
-    cmp eax,-32768
-    jl %%low
-    cmp eax,32767
-    jg %%high
+    ; A biased unsigned comparison checks both signed endpoints.
+    lea ecx,[eax+32768]
+    cmp ecx,65535
+    ja %%clip
 %endif
     add eax,eax
     movsx %4,ax
-%if %1
-    jmp %%store
-%%low:
-    xor %4,%4
-    jmp %%store
-%%high:
-    mov %4,-2
 %%store:
-%endif
 %if %2
-    mov [edi],%5
+    mov [edi+%6*4],%5
 %else
-    mov [edi+2],%5
+    mov [edi+%6*4+2],%5
+%endif
+%if %1
+    %xdefine clip_%1_%2_%6 %%clip
+    %xdefine store_%1_%2_%6 %%store
 %endif
 %endmacro
 %endif
@@ -2045,15 +2050,33 @@ align 4
 %assign filter 0
 %rep 4
 .filter%[filter]:
-    BrrNibble filter,1,edx,ebp,bp
-    BrrNibble filter,0,ebp,edx,dx
-    add edi,4
-    inc esi
+    BrrNibble filter,1,edx,ebp,bp,0
+    BrrNibble filter,0,ebp,edx,dx,0
+    BrrNibble filter,1,edx,ebp,bp,1
+    BrrNibble filter,0,ebp,edx,dx,1
+    add edi,8
+    add esi,2
     cmp esi,[esp]
     jne .filter%[filter]
     pop ecx
     ret
 %assign filter filter+1
+%endrep
+; The prediction overflow path is cold. Rejoin at the appropriate word store.
+%macro BrrClip 4 ; filter, high nibble, byte offset, history register
+clip_%1_%2_%3:
+    not eax
+    sar eax,31
+    lea %4,[eax+eax]
+    jmp store_%1_%2_%3
+%endmacro
+%assign filter 1
+%rep 3
+    BrrClip filter,1,0,ebp
+    BrrClip filter,0,0,edx
+    BrrClip filter,1,1,ebp
+    BrrClip filter,0,1,edx
+    %assign filter filter+1
 %endrep
 %endif
 
@@ -3012,9 +3035,14 @@ SECTION .text
       mov dword[Voice0Prev1+%1*4],0
       mov byte[Voice0End+%1],0
       mov byte[Voice0Loop+%1],0
+%ifdef __OS32__
+      mov word[PSampleBuf+%1*PSAMPLE_STRIDE+16*2],0
+      mov dword[PSampleBuf+%1*PSAMPLE_STRIDE+17*2],0
+%else
       mov dword[PSampleBuf+%1*24*4+16*4],0
       mov dword[PSampleBuf+%1*24*4+17*4],0
       mov dword[PSampleBuf+%1*24*4+18*4],0
+%endif
       mov byte[SoundLooped0+%1],0
       mov byte[echoon0+%1],0
       test byte[DSPMem+4Dh],%2
@@ -3118,9 +3146,14 @@ NEWSYM Voice7Start
       mov dword[Voice0Prev1+%1*4],0
       mov byte[Voice0End+%1],0
       mov byte[Voice0Loop+%1],0
+%ifdef __OS32__
+      mov word[PSampleBuf+%1*PSAMPLE_STRIDE+16*2],0
+      mov dword[PSampleBuf+%1*PSAMPLE_STRIDE+17*2],0
+%else
       mov dword[PSampleBuf+%1*24*4+16*4],0
       mov dword[PSampleBuf+%1*24*4+17*4],0
       mov dword[PSampleBuf+%1*24*4+18*4],0
+%endif
       pop edx
       ret
 %%nope
@@ -3453,19 +3486,28 @@ SECTION .text
 ALIGN16
 DSPInterpolate_4
     push edi
+%ifdef __OS32__
+    mov edi,ebp
+    shl edi,PSAMPLE_VOICE_SHIFT
+%else
 %ifdef __MSDOS__
     lea edi,[ds:ebp*2+ebp]
 %else
     lea edi,[ebp*2+ebp]
 %endif
     shl edi,5
+%endif
 %ifdef __MSDOS__
     movzx ebx,byte[ds:BRRPlace0+ebp*8+2]
 %else
     movzx ebx,byte[BRRPlace0+ebp*8+2]
 %endif
 
+%ifdef __OS32__
+    mov ax,[PSampleBuf+edx*2+4+edi]
+%else
     mov ax,[PSampleBuf+edx*4+8+edi]
+%endif
     mov dx,[DSPInterP+ebx*2+256*6]
     imul dx
     shl edx,16
@@ -3477,7 +3519,11 @@ DSPInterpolate_4
 %endif
     mov ecx,edx
 
+%ifdef __OS32__
+    mov ax,[PSampleBuf+eax*2+6+edi]
+%else
     mov ax,[PSampleBuf+eax*4+12+edi]
+%endif
     mov dx,[DSPInterP+ebx*2+256*4]
     imul dx
     shl edx,16
@@ -3489,7 +3535,11 @@ DSPInterpolate_4
 %endif
     add ecx,edx
 
+%ifdef __OS32__
+    mov ax,[PSampleBuf+eax*2+8+edi]
+%else
     mov ax,[PSampleBuf+eax*4+16+edi]
+%endif
     mov dx,[DSPInterP+ebx*2+256*2]
     imul dx
     shl edx,16
@@ -3501,7 +3551,11 @@ DSPInterpolate_4
 %endif
     add ecx,edx
 
+%ifdef __OS32__
+    mov ax,[PSampleBuf+eax*2+10+edi]
+%else
     mov ax,[PSampleBuf+eax*4+20+edi]
+%endif
     mov dx,[DSPInterP+ebx*2]
     imul dx
     shl edx,16
@@ -3527,12 +3581,17 @@ ALIGN16
 DSPInterpolate_8:
 
     push edi
+%ifdef __OS32__
+    mov edi,ebp
+    shl edi,PSAMPLE_VOICE_SHIFT
+%else
 %ifdef __MSDOS__
     lea edi,[ds:ebp*2+ebp]
 %else
     lea edi,[ebp*2+ebp]
 %endif
     shl edi,5
+%endif
 %ifdef __MSDOS__
     mov ebx,[ds:BRRPlace0+ebp*8]
     movzx eax,byte[ds:BRRPlace0+ebp*8+3]
@@ -3540,16 +3599,25 @@ DSPInterpolate_8:
     mov ebx,[BRRPlace0+ebp*8]
     movzx eax,byte[BRRPlace0+ebp*8+3]
 %endif
+%ifdef __OS32__
+    add eax,eax
+%else
     shl eax,2
+%endif
     and ebx,0FFFFFFh
     add ebx,1000h
     shr ebx,9
     and ebx,0FFF0h
     add ebx,fir_lut
+%ifdef __OS32__
+    movq mm0,[eax+PSampleBuf+edi]
+    movq mm1,[eax+PSampleBuf+edi+8]
+%else
     movq mm0,[eax+PSampleBuf+edi]
     packssdw mm0,[eax+PSampleBuf+edi+8]
     movq mm1,[eax+PSampleBuf+edi+16]
     packssdw mm1,[eax+PSampleBuf+edi+24]
+%endif
     movq mm2,[ebx]
     movq mm3,[ebx+8]
     pmaddwd mm0,mm2
@@ -3566,10 +3634,29 @@ DSPInterpolate_8:
     pop edi
     ret
 
+%ifdef __OS32__
+%macro Interpolate4MMX 1 ; scratch base register
+    mov %1,ebp
+    shl %1,PSAMPLE_VOICE_SHIFT
+    movzx eax,byte[BRRPlace0+ebp*8+2]
+    movq mm0,[edx*2+PSampleBuf+%1+4]
+    movq mm1,[DSPInterP+eax*8]
+    pmaddwd mm0,mm1
+    movq mm1,mm0
+    psrlq mm0,32
+    paddd mm0,mm1
+    psrad mm0,11
+    packssdw mm0,mm0
+%endmacro
+%endif
+
 ALIGN16
 DSPInterpolate_4_mmx:
 
     push edi
+%ifdef __OS32__
+    Interpolate4MMX edi
+%else
 %ifdef __MSDOS__
     lea edi,[ds:ebp*2+ebp]
 %else
@@ -3590,6 +3677,7 @@ DSPInterpolate_4_mmx:
     paddd mm0, mm1
     psrad mm0, 11
     packssdw mm0, mm0
+%endif
     movd eax, mm0
     emms
     pop edi
@@ -3717,18 +3805,25 @@ NEWSYM EchoMonoInterpolated
 
 %ifdef __OS32__
 section .bss
-alignb 4
+alignb 8
 stereo_gain resd 4
 stereo_env resd 1
 stereo_last_gain resw 1
 section .text
-%macro CacheStereoGain 2-3 0
+%macro CacheStereoGain 4 ; channel, index, save last word, packed
     mov dl,[%1+ebp]
+%if %4
+    ; Zero the unused word of each PMADDWD pair.
+    movzx ebx,word[VolumeConvTable+edx*2]
+%else
     movsx ebx,word[VolumeConvTable+edx*2]
+%endif
 %if %3
     mov [stereo_last_gain],bx
 %endif
+%if !%4
     shl ebx,9
+%endif
     mov [stereo_gain+%2*4],ebx
 %endmacro
 
@@ -3740,19 +3835,48 @@ section .text
     add [%2+esi*4+%3],ebx
 %endmacro
 
-%macro MixStereoInterpolated 1 ; include echo
+%macro MixStereoInterpolated 2 ; include echo, packed sample
     movzx edx,byte[Voice0EnvInc+ebp*4+2]
     cmp edx,[stereo_env]
     je %%ready
     mov [stereo_env],edx
     shl edx,8
-    CacheStereoGain Voice0VolumeR,0
-    CacheStereoGain Voice0VolumeL,1,!%1
+    CacheStereoGain Voice0VolumeR,0,0,%2
+    CacheStereoGain Voice0VolumeL,1,!%1,%2
 %if %1
-    CacheStereoGain Voice0VolumeRe,2
-    CacheStereoGain Voice0VolumeLe,3,1
+    CacheStereoGain Voice0VolumeRe,2,0,%2
+    CacheStereoGain Voice0VolumeLe,3,1,%2
 %endif
 %%ready:
+%if %2
+    ; Interpolate4MMX duplicates the result in words 0 and 2.
+%if %1
+    movq mm1,mm0
+%endif
+    pmaddwd mm0,[stereo_gain]
+%if %1
+    pmaddwd mm1,[stereo_gain+8]
+%endif
+    mov ebx,[Voice0Freq+ebp*4]
+    ; Sign-extend product bits 7..22, exactly as in the scalar mixer.
+    pslld mm0,9
+    psrad mm0,16
+    paddd mm0,[DSPBuffer+esi*4]
+%if %1
+    pslld mm1,9
+    psrad mm1,16
+    paddd mm1,[EchoBuffer+esi*4]
+%endif
+    add [BRRPlace0+ebp*8],ebx
+    ; ProcessPMod replaces CL only. Keep the last table word in CX.
+    mov cx,[stereo_last_gain]
+    movq [DSPBuffer+esi*4],mm0
+%if %1
+    movq [EchoBuffer+esi*4],mm1
+%endif
+    emms
+    add esi,2
+%else
     movsx eax,ax
     AddStereoGain 0,DSPBuffer,0
     AddStereoGain 1,DSPBuffer,4
@@ -3765,6 +3889,7 @@ section .text
     add esi,2
     ; ProcessPMod replaces CL only. Leave the last table word in CX as in 1.51.
     mov cx,[stereo_last_gain]
+%endif
 %endmacro
 %endif
 
@@ -3793,7 +3918,7 @@ NEWSYM NonEchoStereoInterpolated
     call [DSPInterpolate]; %1
 .AfterNoise1b
 %ifdef __OS32__
-    MixStereoInterpolated 0
+    MixStereoInterpolated 0,0
 %else
 %ifdef __MSDOS__
     movzx edx,byte[ds:Voice0VolumeR+ebp]
@@ -3864,7 +3989,7 @@ NEWSYM EchoStereoInterpolated
     call [DSPInterpolate] ;%1
 .AfterNoise1b
 %ifdef __OS32__
-    MixStereoInterpolated 1
+    MixStereoInterpolated 1,0
 %else
 %ifdef __MSDOS__
     movzx edx,byte[ds:Voice0VolumeR+ebp]
@@ -3944,6 +4069,41 @@ NEWSYM EchoStereoInterpolated
 %endif
 %endif
     ret
+
+%ifdef __OS32__
+%macro StereoInterpolatedMMX 1 ; include echo
+    ; The three bytes above the sample index are reserved zero (BRRTemp).
+    movzx edx,byte[BRRPlace0+ebp*8+3]
+    cmp byte[UniqueSoundv],0
+    je %%gaussian
+    mov al,[powhack]
+    test byte[DSPMem+3Dh],al
+    jz %%pmod
+    mov eax,[NoiseInc]
+    add dword[NoisePointer],eax
+    mov eax,[NoisePointer]
+    shr eax,18
+    mov ax,[NoiseData+eax*2]
+    mov [LastNoise],ax
+    movd mm0,eax
+    punpckldq mm0,mm0
+    jmp %%mix
+%%pmod:
+    ProcessPMod ebp
+%%gaussian:
+    Interpolate4MMX ebx
+%%mix:
+    MixStereoInterpolated %1,1
+    ret
+%endmacro
+
+ALIGN16
+NonEchoStereoInterpolatedMMX:
+    StereoInterpolatedMMX 0
+ALIGN16
+EchoStereoInterpolatedMMX:
+    StereoInterpolatedMMX 1
+%endif
 
 ALIGN16
 NEWSYM NonEchoMono
@@ -4750,12 +4910,19 @@ call VoiceStarter
 ;    cmp byte[Voice0Looped+%1],0
 ;    je %%nobrrcheck
 
+%ifdef __OS32__
+    mov ax,[PSampleBuf+16*2+%1*PSAMPLE_STRIDE]
+    mov [PSampleBuf+%1*PSAMPLE_STRIDE],ax
+    mov eax,[PSampleBuf+17*2+%1*PSAMPLE_STRIDE]
+    mov [PSampleBuf+2+%1*PSAMPLE_STRIDE],eax
+%else
     mov eax,[PSampleBuf+16*4+%1*24*4]
     mov [PSampleBuf+0*4+%1*24*4],eax
     mov eax,[PSampleBuf+17*4+%1*24*4]
     mov [PSampleBuf+1*4+%1*24*4],eax
     mov eax,[PSampleBuf+18*4+%1*24*4]
     mov [PSampleBuf+2*4+%1*24*4],eax
+%endif
 
     mov edi,esi
     inc edi
@@ -4774,6 +4941,18 @@ call VoiceStarter
     pop esi
     mov edi,[Voice0BufPtr+%1*4]
 
+%ifdef __OS32__
+    %assign pair 0
+    %rep 8
+        mov eax,[edi+pair*4]
+        mov [PSampleBuf+3*2+%1*PSAMPLE_STRIDE+pair*4],eax
+        %assign pair pair+1
+    %endrep
+    mov eax,[BRRreadahead]
+    mov ebx,[BRRreadahead+4]
+    mov [PSampleBuf+19*2+%1*PSAMPLE_STRIDE],eax
+    mov [PSampleBuf+21*2+%1*PSAMPLE_STRIDE],ebx
+%else
     movsx eax,word[edi]
     mov [PSampleBuf+3*4+%1*24*4],eax
     movsx eax,word[edi+2*1]
@@ -4815,6 +4994,7 @@ call VoiceStarter
     mov [PSampleBuf+21*4+%1*24*4],eax
     movsx eax,word[BRRreadahead+6]
     mov [PSampleBuf+22*4+%1*24*4],eax
+%endif
 
     mov eax,[prev0]
     mov [Voice0Prev0+%1*4],eax
@@ -4922,6 +5102,14 @@ call VoiceStarter
     mov dword[paramhack+4],NonEchoStereo
     mov dword[paramhack+8],NonEchoMonoInterpolated
     mov dword[paramhack+12],NonEchoStereoInterpolated
+%ifdef __OS32__
+    cmp byte[MMXSupport],0
+    je %%NonEchoStereoSelected
+    cmp dword[DSPInterpolate],DSPInterpolate_4_mmx
+    jne %%NonEchoStereoSelected
+    mov dword[paramhack+12],NonEchoStereoInterpolatedMMX
+%%NonEchoStereoSelected:
+%endif
     jmp .pvs
     ;ProcessVoiceStuff %1, %2, %3, %4, NonEchoMono, NonEchoStereo, NonEchoMonoInterpolated, NonEchoStereoInterpolated
     ; Process Echo
@@ -4930,6 +5118,14 @@ call VoiceStarter
     mov dword[paramhack+4],EchoStereo
     mov dword[paramhack+8],EchoMonoInterpolated
     mov dword[paramhack+12],EchoStereoInterpolated
+%ifdef __OS32__
+    cmp byte[MMXSupport],0
+    je %%EchoStereoSelected
+    cmp dword[DSPInterpolate],DSPInterpolate_4_mmx
+    jne %%EchoStereoSelected
+    mov dword[paramhack+12],EchoStereoInterpolatedMMX
+%%EchoStereoSelected:
+%endif
     jmp .pvs
     ;ProcessVoiceStuff %1, %2, %3, %4, EchoMono, EchoStereo, EchoMonoInterpolated, EchoStereoInterpolated
 .pitchmod
