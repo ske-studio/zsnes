@@ -1677,8 +1677,12 @@ COp94x16:; STYd,x
    endloop
 
 COpDB:   ; STP i
+%ifdef OS32_JIT_TABLE
+    jmp os32_jit_stop
+%else
     dec esi
     endloop
+%endif
 
 COp64m8: ; STZ d
    xor al,al

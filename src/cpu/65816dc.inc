@@ -26,7 +26,7 @@ EXTSYM flagnz,flago,flagc,cpucycle,cycpbl,cycpblt,opcjmptab,doirqnext,dmadata
 ;*******************************************************
 
 
-%macro endloop 0
+%macro endloop_spc 0
     sub dword[cycpbl],55
     jnc %%skipallspc
     mov eax,[cycpblt]
@@ -37,6 +37,10 @@ EXTSYM flagnz,flago,flagc,cpucycle,cycpbl,cycpblt,opcjmptab,doirqnext,dmadata
     call dword [opcjmptab+ebx*4]
     xor ebx,ebx
 %%skipallspc
+%endmacro
+
+%macro endloop 0
+    endloop_spc
     mov bl,[esi]
     inc esi
     sub dh,[cpucycle+ebx]
@@ -1654,8 +1658,12 @@ emulRTI
 %macro WAIMacro 0
     cmp byte[intrset],1
     jne .notws
+%ifdef OS32_JIT_TABLE
+    jmp os32_jit_wait
+%else
     dec esi
     endloop
+%endif
 .notws
     test byte[intrset],0FFh
     jz .waitstate
@@ -1665,8 +1673,12 @@ emulRTI
     endloop
 .waitstate
     mov byte[intrset],1
+%ifdef OS32_JIT_TABLE
+    jmp os32_jit_wait
+%else
     dec esi
     endloop
+%endif
 .stopint
     mov byte[intrset],0
     mov byte[doirqnext],0

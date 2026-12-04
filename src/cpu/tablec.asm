@@ -50,7 +50,7 @@ EXTSYM tableadc
 %include "cpu/address.inc"
 %include "cpu/addrni.inc"
 %ifdef OS32_JIT_TABLE
-EXTSYM os32_jit_dispatch
+EXTSYM os32_jit_dispatch,os32_jit_wait,os32_jit_stop
 %unmacro endloop 0
 %macro endloop 0
     jmp os32_jit_dispatch
