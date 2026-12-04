@@ -53,6 +53,14 @@ EXTSYM ofsmtptrs,ofsmcptr2,drawmode7ngextbg,drawmode7ngextbg2
 
 ; vidbufferofsmos pointer to mosaic buffer
 
+%macro ClearLineWindows 0
+    mov byte[winbg1enval+eax],0
+    mov byte[winbg2enval+eax],0
+    mov byte[winbg3enval+eax],0
+    mov byte[winbg4enval+eax],0
+    mov byte[winbgobjenval+eax],0
+%endmacro
+
 %macro WinBGCheck 1
     mov bl,[winbg1en+%1]
     test bl,0Ah
@@ -384,11 +392,23 @@ NEWSYM newengine8b
     je near .finishwin
     push ecx
     push edx
+%ifdef __OS32__
+    ; The main/sub masks are adjacent $212E/$212F values. With both off,
+    ; all five WinBGCheck results are zero regardless of window geometry.
+    test word[winenabm],1F1Fh
+    jnz .checkwindows
+    ClearLineWindows
+    jmp .savewindowstate
+.checkwindows
+%endif
     WinBGCheck 0
     WinBGCheck 1
     WinBGCheck 2
     WinBGCheck 3
     WinBGCheck 4
+%ifdef __OS32__
+.savewindowstate
+%endif
 
     mov ebx,[winlogica]
     mov [winlogicaval+eax*2],ebx
@@ -497,11 +517,7 @@ NEWSYM newengine8b
     pop ecx
     jmp .okaywin
 .finishwin
-    mov byte[winbg1enval+eax],0
-    mov byte[winbg2enval+eax],0
-    mov byte[winbg3enval+eax],0
-    mov byte[winbg4enval+eax],0
-    mov byte[winbgobjenval+eax],0
+    ClearLineWindows
 .okaywin
 
 ;    cmp byte[Mode7HiRes],1
@@ -539,6 +555,10 @@ NEWSYM newengine8b
     pop edi
 .no512
     mov ebx,[sprleftpr+eax*4]
+%ifdef __OS32__
+    test ebx,ebx
+    jz .donepriorities
+%endif
     cmp ebx,00000001h
     je .single
     cmp ebx,00000100h
@@ -549,6 +569,9 @@ NEWSYM newengine8b
     je .single
     or [sprprdrn],ebx
     xor ebx,ebx
+%ifdef __OS32__
+.donepriorities
+%endif
     ret
 .single
     or [sprprdrn],ebx
@@ -973,6 +996,21 @@ NEWSYM StartDrawNewGfx
     mov dl,[resolutn]
 %ifdef __OS32__
     inc dl                  ; Clear row 0 and all visible rows.
+    EXTSYM MMXSupport
+    cmp byte[MMXSupport],0
+    je .loopa
+    pxor mm0,mm0
+.clear_mmx
+%assign clear_offset 0
+%rep 32
+    movq [edi+clear_offset],mm0
+%assign clear_offset clear_offset+8
+%endrep
+    add edi,288
+    dec dl
+    jnz .clear_mmx
+    emms
+    jmp .cleared
 %endif
 .loopa
     mov ecx,64
@@ -980,6 +1018,9 @@ NEWSYM StartDrawNewGfx
     add edi,32
     dec dl
     jnz .loopa
+%ifdef __OS32__
+.cleared
+%endif
 
     cmp dword[scfbl],0
     jne near .dontdraw
@@ -990,6 +1031,22 @@ NEWSYM StartDrawNewGfx
     ; Mode 7 - * BG1pr0 * BG1pr1 * *
 
     ; Copy data to sprite table
+%ifdef __OS32__
+    mov eax,[spritetablea]
+    mov edi,sprtbng
+    mov ecx,256/8
+    mov ebx,sprlefttot+256       ; same end pointer as the scalar loop
+.loop
+%assign spr_slot 0
+%rep 8
+    mov [edi+spr_slot*4],eax
+    add eax,512
+%assign spr_slot spr_slot+1
+%endrep
+    add edi,8*4
+    dec ecx
+    jnz .loop
+%else
     mov ecx,256
     mov eax,[spritetablea]
     mov ebx,sprlefttot
@@ -1001,6 +1058,8 @@ NEWSYM StartDrawNewGfx
     add edi,4
     dec ecx
     jnz .loop
+
+%endif
 
     xor eax,eax
     mov edi,sprtlng
