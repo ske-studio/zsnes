@@ -1825,6 +1825,11 @@ SECTION .text
 ; count is already 46. A tile wrapping at Y=255 uses the byte loop.
 %macro SkipFullSpriteLines 1
     movzx ebx,dl
+%ifidni %1,.nextb
+    ; Above curypos the 1.51 Y-flip loop switches to the +8 ESI step.
+    cmp bx,[curypos]
+    jb %%check_rows
+%endif
     cmp bl,248
     ja %%check_rows
     cmp dword[sprlefttot+ebx],2E2E2E2Eh
