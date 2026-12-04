@@ -19,6 +19,16 @@
 
 
 
+; OS32 presents buffer rows 1 through resolutn, inclusive.
+%macro NextVisibleLine 2
+    cmp [resolutn],bx
+%ifdef __OS32__
+    jae %1
+%else
+    %2 %1
+%endif
+%endmacro
+
 %macro Procbgpr0 5
     ; Draw BG 2
     ; Start line by line drawing/check
@@ -45,8 +55,7 @@
 %%nogo
     inc ebx
     add esi,288
-    cmp [resolutn],bx
-    ja %%nextline
+    NextVisibleLine %%nextline, ja
     jmp %%donextbg
 %%tilecheck
     test dword[bgwinchange+ebx],0FFFFFF00h
@@ -87,8 +96,7 @@
     call %3
     add ebx,8
     add esi,288*8
-    cmp [resolutn],bx
-    ja near %%nextline
+    NextVisibleLine near %%nextline, ja
     jmp %%donextbg
 %%mosaic
     cmp byte[mosszng+ebx],0
@@ -123,8 +131,7 @@
 %%nogo
     inc ebx
     add esi,288
-    cmp [resolutn],bx
-    ja %%nextline
+    NextVisibleLine %%nextline, ja
     jmp %%donextbg
 %%tilecheck
     test dword[bgwinchange+ebx],0FFFFFF00h
@@ -164,8 +171,7 @@
     call %3
     add ebx,8
     add esi,288*8
-    cmp [resolutn],bx
-    ja near %%nextline
+    NextVisibleLine near %%nextline, ja
     jmp %%donextbg
 %%mosaic
     cmp byte[mosszng+ebx],0
@@ -197,15 +203,13 @@
 %%nogo
     inc ebx
     add esi,288
-    cmp [resolutn],bx
-    jne %%nextline
+    NextVisibleLine %%nextline, jne
     jmp %%donextbg
 %%tile
     call %3
     add ebx,8
     add esi,288*8
-    cmp [resolutn],bx
-    ja %%nextline
+    NextVisibleLine %%nextline, ja
 %%donextbg
 %endmacro
 
@@ -236,15 +240,13 @@
 %%nogo
     inc ebx
     add esi,288
-    cmp [resolutn],bx
-    ja %%nextline
+    NextVisibleLine %%nextline, ja
     jmp %%donextbg
 %%tile
     call %3
     add ebx,8
     add esi,288*8
-    cmp [resolutn],bx
-    ja %%nextline
+    NextVisibleLine %%nextline, ja
 %%donextbg
 %endmacro
 
@@ -274,15 +276,13 @@
 %%nogo
     inc ebx
     add esi,288
-    cmp [resolutn],bx
-    ja %%nextline
+    NextVisibleLine %%nextline, ja
     jmp %%donextbg
 %%tile
     call %3
     add ebx,8
     add esi,288*8
-    cmp [resolutn],bx
-    ja %%nextline
+    NextVisibleLine %%nextline, ja
 %%donextbg
 %endmacro
 
@@ -320,8 +320,7 @@
 %%nogo
     inc ebx
     add esi,288
-    cmp [resolutn],bx
-    ja near %%nextline
+    NextVisibleLine near %%nextline, ja
 %endmacro
 
 %macro Procsprng01 2
@@ -360,8 +359,7 @@
 %%nogo
     inc ebx
     add esi,288
-    cmp [resolutn],bx
-    ja near %%nextline
+    NextVisibleLine near %%nextline, ja
 %endmacro
 
 %macro Procsprng234567 2
@@ -400,8 +398,7 @@
 %%nogo
     inc ebx
     add esi,288
-    cmp [resolutn],bx
-    ja near %%nextline
+    NextVisibleLine near %%nextline, ja
 %endmacro
 
 %macro ProcMode7ng 2
@@ -485,8 +482,7 @@
 %%nogo
     inc ebx
     add esi,288
-    cmp [resolutn],bx
-    ja near %%nextline
+    NextVisibleLine near %%nextline, ja
     mov ebx,[Mode7BackA]
     mov [mode7A],ebx
     mov ebx,[Mode7BackC]
@@ -571,8 +567,7 @@
 %%nogo
     inc ebx
     add esi,288
-    cmp [resolutn],bx
-    ja near %%nextline
+    NextVisibleLine near %%nextline, ja
     mov ebx,[Mode7BackA]
     mov [mode7A],ebx
     mov ebx,[Mode7BackC]
@@ -661,8 +656,7 @@
 %%nogo
     inc ebx
     add esi,288
-    cmp [resolutn],bx
-    ja near %%nextline
+    NextVisibleLine near %%nextline, ja
     mov ebx,[Mode7BackA]
     mov [mode7A],ebx
     mov ebx,[Mode7BackC]
