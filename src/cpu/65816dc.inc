@@ -39,7 +39,7 @@ EXTSYM flagnz,flago,flagc,cpucycle,cycpbl,cycpblt,opcjmptab,doirqnext,dmadata
 %%skipallspc
 %endmacro
 
-%macro endloop 0
+%macro endloop_interpreted 0
     endloop_spc
     mov bl,[esi]
     inc esi
@@ -49,6 +49,10 @@ EXTSYM flagnz,flago,flagc,cpucycle,cycpbl,cycpblt,opcjmptab,doirqnext,dmadata
     jmp dword [edi+ebx*4]
 %%cpuover
     ret
+%endmacro
+
+%macro endloop 0
+    endloop_interpreted
 %endmacro
 
 %macro restoredl 0
@@ -987,6 +991,16 @@ COPemulmode
     flagsetnzc
 %endmacro
 
+; A repeating move returns to its own unsupported opcode. Keep the SPC,
+; fetch and cycle checks for every byte without querying the JIT.
+%macro move_endloop 0
+%ifdef OS32_JIT_TABLE
+    endloop_interpreted
+%else
+    endloop
+%endif
+%endmacro
+
 %macro MVNMacro 0
     mov ax,[esi]
     mov [xdb],al
@@ -1004,7 +1018,7 @@ COPemulmode
     cmp word[xa],0FFFFh
     je .endmove
     dec esi
-    endloop
+    move_endloop
 .endmove
     add esi,2
     endloop
@@ -1015,7 +1029,7 @@ COPemulmode
     cmp word[xa],0FFFFh
     je .endmove
     dec esi
-    endloop
+    move_endloop
 %endmacro
 
 %macro MVPMacro 0
@@ -1035,7 +1049,7 @@ COPemulmode
     cmp word[xa],0FFFFh
     je .endmove
     dec esi
-    endloop
+    move_endloop
 .endmove
     add esi,2
     endloop
@@ -1046,7 +1060,7 @@ COPemulmode
     cmp word[xa],0FFFFh
     je .endmove
     dec esi
-    endloop
+    move_endloop
 %endmacro
 
 %macro ORAMacro8b 0
