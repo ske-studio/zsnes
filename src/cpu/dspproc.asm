@@ -437,7 +437,11 @@ NEWSYM AdjustFrequency
       je near .cubicspline
       ja near .fir_mmx
       ; Copy from Gaussian to DSPInterP
-%ifndef __MSDOS__
+%ifdef __OS32__
+      ; OS32 mixes in the foreground rather than in the Sound Blaster IRQ.
+      test ah,ah
+      jne .gaussian_mmx
+%elifndef __MSDOS__
       ; this ifndef is needed the workaround the "snow" in the DOS port
       ; used only for Gaussian though
       test ah,ah
