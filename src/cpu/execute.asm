@@ -813,6 +813,7 @@ NEWSYM execloop
    test byte[curexecstate],2
    jnz .sound
 .startagain
+   probe_count_opcode
    call dword near [edi+ebx*4]
 .cpuover
    jmp cpuover
@@ -844,6 +845,7 @@ NEWSYM execloop
    inc esi
    sub dh,[cpucycle+ebx]
    jc .cpuovers
+   probe_count_opcode
    call dword near [edi+ebx*4]
 .cpuovers
    jmp cpuover

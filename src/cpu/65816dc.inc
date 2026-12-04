@@ -41,6 +41,7 @@ EXTSYM flagnz,flago,flagc,cpucycle,cycpbl,cycpblt,opcjmptab,doirqnext,dmadata
     inc esi
     sub dh,[cpucycle+ebx]
     jc %%cpuover
+    probe_count_opcode
     jmp dword [edi+ebx*4]
 %%cpuover
     ret
