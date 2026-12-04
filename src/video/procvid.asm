@@ -2470,7 +2470,9 @@ NEWSYM showfps
     cmp byte[cbitmode],1
     je near .do16b
 
-%ifdef __MSDOS__
+%ifdef __OS32__
+    ccallv displayfpspal
+%elifdef __MSDOS__
     call displayfpspal
 %endif
 
@@ -2846,7 +2848,9 @@ NEWSYM ShowSound
     ret
 
 NEWSYM sounddisplay
-%ifdef __MSDOS__
+%ifdef __OS32__
+    ccallv displayfpspal
+%elifdef __MSDOS__
     call displayfpspal
 %endif
 

@@ -64,7 +64,11 @@ NEWSYM Get_Date
     ret
 
 NEWSYM GetTimeInSeconds
+%ifdef __OS32__
+    ccallv GetLocalTime
+%else
     call GetLocalTime
+%endif
     movzx eax,word[SystemTimewHour]
     mov ebx,60
     mul ebx

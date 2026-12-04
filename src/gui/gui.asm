@@ -486,7 +486,8 @@ NEWSYM GUI36hzcall
   and byte[GUILDFlash],0Fh
   ret
 
-%ifdef __MSDOS__
+%ifdef __OS32__
+%elifdef __MSDOS__
 NEWSYM GUIhandler8h
   cli
   push ds
@@ -867,6 +868,7 @@ NEWSYM StartGUI
 .noofb
   mov [MusicVol],al
   mov byte[CheatSearchStatus],0
+%ifndef __OS32__
   cmp byte[newgfx16b],0
   je .nong
   mov ecx,256*144
@@ -877,6 +879,7 @@ NEWSYM StartGUI
   dec ecx
   jnz .loop
 .nong
+%endif
   mov byte[ShowTimer],1
   call Get_Date
   cmp dh,12
@@ -1087,6 +1090,7 @@ NEWSYM StartGUI
   call GetTime
   push eax
   call horizon_get
+  add esp,4
   mov [guimsgptr],eax
   popad
   call horizonfixmsg
@@ -1170,6 +1174,7 @@ NEWSYM StartGUI
   xor eax,eax
   rep stosd
 
+%ifndef __OS32__
   mov ecx,256*144
   mov eax,[vidbufferofsb]
 .loopcl
@@ -1177,6 +1182,7 @@ NEWSYM StartGUI
   add eax,4
   dec ecx
   jnz .loopcl
+%endif
 
   call AdjustFrequency
   mov byte[GUIOn],0
@@ -1422,6 +1428,7 @@ guiprevidmsg7 db '    PRESS ANY KEY.',0
 SECTION .text
 
 guipostvideo:
+%ifndef __OS32__
   mov ecx,256*144
   mov eax,[vidbufferofsb]
 .loop
@@ -1429,6 +1436,7 @@ guipostvideo:
   add eax,4
   dec ecx
   jnz .loop
+%endif
 
   mov dword[GUIkeydelay],36*10
 

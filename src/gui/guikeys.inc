@@ -155,6 +155,7 @@
 %ifdef __MSDOS__
 %macro DOSClearScreenKey 0
   call DOSClearScreen
+%ifndef __OS32__
   push eax
   push ecx
   mov eax,[vidbufferofsb]
@@ -166,6 +167,7 @@
   jnz %%sloop
   pop ecx
   pop eax
+%endif
 %endmacro
 %endif
 
@@ -244,9 +246,13 @@ GUIgetcurrentinput:
 
   cmp byte[JoyPad1Move],0
   je near .nopad1
+%ifdef __OS32__
+  ccallv JoyRead
+%else
   push edx
   call JoyRead
   pop edx
+%endif
   GUIqcheckkeys2 [pl1upk],0
   GUIqcheckkeys2 [pl1downk],1
   GUIqcheckkeys2 [pl1leftk],2
@@ -2914,10 +2920,15 @@ WaitForKey:
   mov edx,10
 .again4
   mov cx,1000
+%ifdef __OS32__
+  call delay
+  ccallv JoyRead
+%else
   push edx
   call delay
   call JoyRead
   pop edx
+%endif
   xor ebx,ebx
   mov ecx,256+128+64
 .b2

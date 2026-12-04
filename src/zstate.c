@@ -942,41 +942,45 @@ void set_state_message(char *prefix, char *suffix)
 
 #ifdef __OS32__
 /* The file is closed before replacing the previous slot on disk. */
-static bool normal_state_io(char *name, bool save, bool frame_only, bool *legacy)
+static enum state_result normal_state_io(const char *path, bool save, bool frame_only)
 {
-  char path[PATH_SIZE], temp[sizeof(path)];
-  if (!state_path(ZSStatePath, name, path, sizeof(path)))
-    return false;
+  char temp[PATH_SIZE];
   STATE_TIMER(open_start);
   FILE *fp = save ? state_temp(ZSStatePath, temp, sizeof(temp)) : fopen(path, "rb");
   STATE_TIME(STATE_FILE_OPEN, open_start);
-  if (!fp) return false;
+  if (!fp) return STATE_OPEN_FAILED;
   struct state_io io = { .file = fp };
   normal_io = &io;
   normal_frame_only = frame_only;
-  bool ok = state_header(fp, os32_state_rom_crc, save, legacy) && state_codec_open(&io, save);
-  if (ok) {
-    if (save) {
-      zst_save(fp, false, true);
-      ok = state_flush(&io);
+  enum state_result result = state_header(fp, os32_state_rom_crc, save);
+  if (result == STATE_OK) {
+    if (!state_codec_open(&io, save)) {
+      result = STATE_INVALID;
     } else {
-      ok = zst_load(fp, 0);
+      bool ok;
+      if (save) {
+        zst_save(fp, false, true);
+        ok = state_flush(&io);
+      } else {
+        ok = zst_load(fp, 0);
+      }
+      state_codec_close(&io, save);
+      if (!ok) result = STATE_INVALID;
     }
-    state_codec_close(&io, save);
   }
   normal_io = NULL;
   STATE_TIMER(close_start);
-  if (fclose(fp) && save) ok = false;
+  if (fclose(fp) && save) result = STATE_INVALID;
   STATE_TIME(STATE_FILE_CLOSE, close_start);
   if (save) {
-    if (ok) {
+    if (result == STATE_OK) {
       STATE_TIMER(rename_start);
-      ok = state_replace(temp, path, os32_rename_state);
+      if (!state_replace(temp, path, os32_rename_state)) result = STATE_INVALID;
       STATE_TIME(STATE_RENAME, rename_start);
     }
-    if (!ok) remove(temp);
+    if (result != STATE_OK) remove(temp);
   }
-  return ok;
+  return result;
 }
 #endif
 
@@ -997,7 +1001,9 @@ void statesaver(void)
   // Stop DMA before the synchronous codec and filesystem calls.
   os32_snd_abort();
   STATE_TIME(STATE_SOUND_STOP, stop_start);
-  bool ok = normal_state_io(ZStateName, true, false, NULL);
+  char path[PATH_SIZE];
+  bool ok = state_path(ZSStatePath, ZStateName, path, sizeof(path)) &&
+            normal_state_io(path, true, false) == STATE_OK;
   if (!ok && !isextension(ZStateName, "zss")) {
     current_zst = previous;
     zst_name();
@@ -1126,7 +1132,7 @@ bool zst_load(FILE *fp, size_t Compressed)
   if (normal_io) {
     copy_state_data(NULL, verify_normal, csm_save_zst_new);
     if (!state_end(normal_io) || fseek(fp, 0, SEEK_SET) ||
-        !state_header(fp, os32_state_rom_crc, false, NULL)) return false;
+        state_header(fp, os32_state_rom_crc, false) != STATE_OK) return false;
     normal_io->pos = normal_io->size = 0;
     copy_state_data(NULL, read_normal, csm_load_zst_new);
     if (!state_end(normal_io)) {
@@ -1306,6 +1312,46 @@ void zst_sram_load_compressed(FILE *fp)
 extern unsigned char Voice0Disable, Voice1Disable, Voice2Disable, Voice3Disable;
 extern unsigned char Voice4Disable, Voice5Disable, Voice6Disable, Voice7Disable;
 
+#ifdef __OS32__
+static enum state_result restore_state(const char *path, bool frame_only)
+{
+  os32_state_resume = false;
+  DeallocPauseFrame();
+  PauseFrameMode = 0;
+  STATE_TIMER(stop_start);
+  os32_snd_abort();
+  STATE_TIME(STATE_SOUND_STOP, stop_start);
+  // Select the live DSP rate before applying the saved pitches and phases.
+  STATE_TIMER(sound_open_start);
+  StartSound();
+  STATE_TIME(STATE_SOUND_OPEN, sound_open_start);
+  enum state_result result = path ? normal_state_io(path, false, frame_only) : STATE_INVALID;
+  if (result == STATE_OK) {
+    os32_state_resume = curypos == 0;
+    if (ramsize && ((SFXEnable || SA1Enable || SETAEnable) ? CHIPBATT : SRAMState))
+      sramb4save = 5 * 60;
+  }
+  return result;
+}
+
+#ifdef OS32_PERF
+void os32_restore_perf_state(const char *path)
+{
+  enum state_result result = restore_state(path, true);
+  if (result == STATE_OK) {
+    EMUPause = false;
+    return;
+  }
+  const char *reason = "corrupt or incompatible ZSS2 state";
+  if (result == STATE_OPEN_FAILED) reason = "cannot open state file";
+  if (result == STATE_LEGACY) reason = "ZSS1 state is unsupported";
+  if (result == STATE_WRONG_ROM) reason = "state belongs to a different ROM";
+  fprintf(stderr, "zsnes-perf: %s: %s\n", path, reason);
+  exit(EXIT_FAILURE);
+}
+#endif
+#endif
+
 void stateloader(char *statename, bool keycheck, bool xfercheck)
 {
   extern unsigned char PauseLoad;
@@ -1323,26 +1369,13 @@ void stateloader(char *statename, bool keycheck, bool xfercheck)
   os32_probe_state_begin(false);
 #endif
   if (!isextension(statename, "zss")) zst_name();
-  os32_state_resume = false;
-  DeallocPauseFrame();
-  PauseFrameMode = 0;
-  STATE_TIMER(stop_start);
-  os32_snd_abort();
-  STATE_TIME(STATE_SOUND_STOP, stop_start);
-  // Select the live DSP rate before applying the saved pitches and phases.
-  STATE_TIMER(sound_open_start);
-  StartSound();
-  STATE_TIME(STATE_SOUND_OPEN, sound_open_start);
-  bool legacy = false;
-  bool ok = normal_state_io(statename, false, keycheck, &legacy);
-  if (legacy) { Msgptr = "ZSS1 STATE UNSUPPORTED."; MessageOn = MsgCount; }
+  char path[PATH_SIZE];
+  enum state_result result = restore_state(
+      state_path(ZSStatePath, statename, path, sizeof(path)) ? path : NULL, keycheck);
+  bool ok = result == STATE_OK;
+  if (result == STATE_LEGACY) { Msgptr = "ZSS1 STATE UNSUPPORTED."; MessageOn = MsgCount; }
   else set_state_message("STATE ", ok ? " LOADED." : " LOAD FAILED.");
-  if (ok) {
-    os32_state_resume = curypos == 0;
-    if (PauseLoad) EMUPause = true;
-    if (ramsize && ((SFXEnable || SA1Enable || SETAEnable) ? CHIPBATT : SRAMState))
-      sramb4save = 5 * 60;
-  }
+  if (ok && PauseLoad) EMUPause = true;
   init60hz();
 #if defined(OS32_PROBE) && defined(OS32_CAPTURE)
   os32_probe_state_result(false, ok);
