@@ -68,6 +68,10 @@ void zstart();
 void InitDebugger();
 #endif
 
+#ifdef __OS32__
+/* No paging: a remote shell cannot answer the Enter prompt. */
+#define put_line(x) puts(x);
+#else
 #define put_line(x)                          \
   if (tty && (lines_out == 22))              \
   {                                          \
@@ -77,11 +81,14 @@ void InitDebugger();
   }                                          \
   puts(x);                                   \
   lines_out++;
+#endif
 
 static void display_help()
 {
+#ifndef __OS32__
   size_t lines_out = 0;
   bool tty = isatty(fileno(stdout));
+#endif
 #ifdef __UNIXSDL__
 #ifdef __LIBAO__
   int driver_count;
